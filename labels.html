@@ -27,7 +27,8 @@
   .label { display: flex; flex-direction: column; border: 0.35mm solid #000; overflow: hidden; min-height: 0; color: #000; }
   .label .head { display: flex; justify-content: space-between; font-size: 6.4pt; padding: .5mm 1.5mm; border-bottom: 0.3mm solid #000; }
   .label .body { flex: 1; display: flex; min-height: 0; }
-  .label .info { flex: 1; min-width: 0; padding: 1.2mm 1.8mm 0; display: flex; flex-direction: column; justify-content: space-between; }
+  .label .left { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .label .info { flex: 1; min-height: 0; padding: 1.2mm 1.8mm 0; display: flex; flex-direction: column; justify-content: space-between; }
   .label .sp { display: flex; align-items: center; gap: 1.8mm; }
   .label .code { background: #000; color: #fff; font-weight: bold; font-size: 15pt; line-height: 1; padding: .8mm 1.8mm; }
   .label .name { font-size: 9pt; font-weight: bold; line-height: 1.1; min-width: 0; }
@@ -36,24 +37,23 @@
   .label .bagid.long { font-size: 12pt; }
   .label .bagid b { font-size: 1.35em; }
   .label .of { font-size: 6.4pt; }
-  .label table { border-collapse: collapse; font-size: 7.2pt; line-height: 1.15; margin-bottom: .8mm; }
-  .label td { padding: 0 2mm 0 0; white-space: nowrap; }
+  .label table { border-collapse: collapse; font-size: 6.6pt; line-height: 1.1; margin-bottom: .6mm; }
+  .label td { padding: 0 2mm 0 0; white-space: nowrap; vertical-align: top; }
+  .label td.wrap { white-space: normal; }
   .label td + td { font-weight: bold; }
-  .label .qr { border-left: 0.3mm solid #000; display: flex; align-items: center; justify-content: center; padding: 1mm; }
+  .label .qr { display: flex; align-items: center; justify-content: center; padding: 1mm; }
   .label .qr svg { width: 30mm; height: 30mm; display: block; }
-  .label .write { display: flex; border-top: 0.3mm solid #000; font-size: 6.2pt; height: 8.5mm; }
+  .label .write { display: flex; border-top: 0.3mm solid #000; border-right: 0.3mm solid #000; font-size: 6.2pt; height: 7.5mm; }
   .label .write div { flex: 1; padding: .5mm 1.2mm; border-left: 0.2mm solid #000; }
-  .label .write div:first-child { flex: 1.9; border-left: 0; }
-  .label .write .recipe b { display: block; font-size: 6.6pt; line-height: 1.1; }
+  .label .write div:first-child { border-left: 0; }
   .fields input[type=range] { padding: 0; margin-top: 9px; border: 0; }
   .sheet.r5 .label .qr svg { width: 38mm; height: 38mm; }
   .sheet.r5 .label .code { font-size: 19pt; }
   .sheet.r5 .label .name { font-size: 10.5pt; }
   .sheet.r5 .label .bagid { font-size: 18pt; }
   .sheet.r5 .label .bagid.long { font-size: 13pt; }
-  .sheet.r5 .label table { font-size: 8.2pt; }
-  .sheet.r5 .label .write { height: 10mm; }
-  .sheet.r5 .label .write .recipe b { font-size: 7.6pt; }
+  .sheet.r5 .label table { font-size: 7.6pt; }
+  .sheet.r5 .label .write { height: 9mm; }
 
   @page { size: A4; margin: 0; }
   @media print {
@@ -68,6 +68,7 @@
 
 <div class="panel">
   <a href="index.html" style="display:inline-block;margin-bottom:8px;color:#2e6b34;font-weight:bold;text-decoration:none">&lsaquo; Back to home</a>
+  <a href="index.html#settings" style="float:right;color:#2e6b34;font-weight:bold;text-decoration:none">Species defaults &rsaquo;</a>
   <h1>MycoQR label sheet</h1>
   <div class="fields">
     <label>Header<input id="company" value="TheFungiCompany"></label>
@@ -86,6 +87,7 @@
     <label>Nutrition<select id="nutrition"><option value="Wheat Bran">Wheat Bran</option><option value="Soy Hull">Soy Hull</option><option value="">None (pellets only)</option></select></label>
     <label>Nutrition %: <span id="nutriPctOut">15</span> %<input id="nutriPct" type="range" min="1" max="50" step="1" value="15"></label>
     <label>2% gypsum<select id="gypsum"><option value="yes">Yes</option><option value="no">No</option></select></label>
+    <label>Substrate weight (g)<input id="weight" type="number" min="0" step="50" value="1500"></label>
     <label>Labels per A4 page<select id="per"><option value="12">12 (recommended)</option><option value="10">10 (taller)</option></select></label>
   </div>
   <div class="actions">
@@ -100,10 +102,11 @@
 <div id="sheets"></div>
 
 <script src="vendor/qrcode.js"></script>
+<script src="defaults.js"></script>
 <script>
 (function () {
   var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  var ids = ['company','species','batch','inoc','days','spawn','bags','pellets','nutrition','nutriPct','gypsum','per'];
+  var ids = ['company','species','batch','inoc','days','spawn','bags','pellets','nutrition','nutriPct','gypsum','weight','per'];
   var el = {};
   ids.forEach(function (id) { el[id] = document.getElementById(id); });
 
@@ -153,7 +156,8 @@
     var nutri = { 'wheat bran': 'Wheat Bran', 'soy hull': 'Soy Hull' }[String(v.nutrition).toLowerCase()] || '';
     var recipe = v.pellets + ' Hardwood Pellets' + (nutri ? ' + ' + pct + '% ' + nutri : '') + (v.gypsum === 'no' ? ', no gypsum' : '');
     el.nutriPct.disabled = !nutri;
-    current = { batch: batch, species: clean(v.species), inoc: v.inoc, days: days, spawn: clean(v.spawn), bags: n, recipe: recipe };
+    var weight = Math.max(0, Math.round(Number(v.weight) || 0));
+    current = { batch: batch, species: clean(v.species), inoc: v.inoc, days: days, spawn: clean(v.spawn), bags: n, recipe: recipe, weight: weight };
     updateAddBtn();
 
     var d0 = parseIso(v.inoc);
@@ -166,7 +170,7 @@
     var spName = spParts[0].trim(), spLatin = (spParts[1] || '').replace(')', '').trim();
     // write-in boxes: one flush, or two for Lion's Mane (the only one that gives a second)
     var flushes = /lion/i.test(v.species) ? 2 : 1;
-    var boxes = '<div class="recipe">Substrate<b>' + esc(recipe) + '</b></div>';
+    var boxes = '';
     for (var f = 1; f <= flushes; f++) boxes += '<div>' + (flushes > 1 ? 'Flush ' + f : 'Harvest') + ' (g)</div>';
     var width = n > 9 ? 2 : 2; // bag number is always at least two digits
 
@@ -189,20 +193,27 @@
       label.className = 'label';
       var head = batch + '-';
       label.innerHTML =
-        '<div class="head"><span>' + esc(v.company) + '</span><span>Substrate bag</span></div>' +
-        '<div class="body"><div class="info">' +
+        '<div class="head"><span>' + esc(v.company) + '</span><span>Substrate bag ' + i + ' of ' + n + '</span></div>' +
+        '<div class="body"><div class="left"><div class="info">' +
           '<div class="sp"><div class="code">' + esc(code) + '</div><div class="name">' + esc(spName) +
             (spLatin ? '<small>' + esc(spLatin) + '</small>' : '') + '</div></div>' +
-          '<div><div class="bagid' + (bagId.length > 13 ? ' long' : '') + '">' + esc(head) + '<b>' + pad(i, width) + '</b></div>' +
-            '<div class="of">Bag ' + i + ' of ' + n + '</div></div>' +
+          '<div class="bagid' + (bagId.length > 13 ? ' long' : '') + '">' + esc(head) + '<b>' + pad(i, width) + '</b></div>' +
           '<table><tr><td>Inoculated</td><td>' + inocTxt + '</td></tr>' +
             '<tr><td>Fruiting from</td><td>' + fruitTxt + ' (+' + days + ' d)</td></tr>' +
-            '<tr><td>Spawn</td><td>' + esc(v.spawn) + '</td></tr></table>' +
-        '</div><div class="qr">' + svg + '</div></div>' +
-        '<div class="write">' + boxes + '</div>';
+            '<tr><td>Spawn</td><td>' + esc(v.spawn) + '</td></tr>' +
+            '<tr><td>Substrate</td><td class="wrap">' + esc(recipe) + '</td></tr>' +
+            (weight ? '<tr><td>Substrate wt</td><td>' + weight + ' g</td></tr>' : '') + '</table>' +
+          '</div><div class="write">' + boxes + '</div></div>' +
+        '<div class="qr">' + svg + '</div></div>';
       sheet.appendChild(label);
     }
   }
+  // picking a nutrition type sets its usual % (Wheat Bran 15, Soy Hull 50 - editable in Settings)
+  function setPctDefault() {
+    var pct = MQDefaults.load().nutritionPct[el.nutrition.value];
+    if (pct) el.nutriPct.value = pct;
+  }
+  el.nutrition.addEventListener('input', setPctDefault);
   ids.forEach(function (id) { el[id].addEventListener('input', render); });
 
   // Species: the browser only lists choices that match what is typed, so empty the box while it is
@@ -231,11 +242,15 @@
     if (!words.length) return '';
     return (words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 2)).toUpperCase();
   }
-  // Days from inoculation to fruiting at a steady 24 C. Estimates - edit here as real batches show otherwise.
-  var SPECIES_DAYS = { "lion's mane (h. erinaceus)": 21, 'king oyster (p. eryngii)': 28, 'reishi (g. lucidum)': 30 };
+  // Species defaults (days to fruiting at 24 C, recipe, substrate weight) come from defaults.js and
+  // can be changed in the app: Settings > Species defaults. Other species keep whatever is typed.
   function syncPrefix() {
-    var days = SPECIES_DAYS[el.species.value.trim().toLowerCase()];
-    if (days) el.days.value = days;   // other species keep whatever is typed
+    var d = MQDefaults.forSpecies(el.species.value);
+    if (d) {
+      el.days.value = d.days; el.pellets.value = d.pellets; el.nutrition.value = d.nutrition;
+      el.gypsum.value = d.gypsum; el.weight.value = d.weight;
+      setPctDefault();
+    }
     var code = speciesCode(el.species.value);
     if (!code) return;
     var b = el.batch.value.trim();

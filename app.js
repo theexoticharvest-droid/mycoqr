@@ -366,7 +366,47 @@
     $('#nameNeeded').hidden = !!cfg.device;
     updateSyncUi();
   }
+  // ---------- species defaults (used by the Labels page; defaults.js) ----------
+  function opts(list, cur, names) {
+    return list.map(function (v, i) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(names ? names[i] : v) + '</option>'; }).join('');
+  }
+  function renderDefaults() {
+    var d = MQDefaults.load();
+    $('#spDefaults').innerHTML = d.species.map(function (sp, i) {
+      return '<h3>' + esc(sp.name) + '</h3><div class="grid" data-sp="' + i + '">' +
+        '<label>Days to fruiting<input type="number" min="0" data-k="days" value="' + sp.days + '"></label>' +
+        '<label>Substrate weight (g)<input type="number" min="0" step="50" data-k="weight" value="' + sp.weight + '"></label>' +
+        '<label>Pellets<select data-k="pellets">' + opts(MQDefaults.PELLETS, sp.pellets) + '</select></label>' +
+        '<label>Nutrition<select data-k="nutrition">' + opts(MQDefaults.NUTRITION, sp.nutrition, ['Wheat Bran', 'Soy Hull', 'None']) + '</select></label>' +
+        '<label>2% gypsum<select data-k="gypsum">' + opts(['yes', 'no'], sp.gypsum, ['Yes', 'No']) + '</select></label></div>';
+    }).join('') +
+      '<h3>Nutrition %</h3><div class="grid" data-pct="1">' + Object.keys(d.nutritionPct).map(function (k) {
+        return '<label>' + esc(k) + ' %<input type="number" min="1" max="50" data-k="' + esc(k) + '" value="' + d.nutritionPct[k] + '"></label>';
+      }).join('') + '</div>';
+  }
+  function saveDefaults() {
+    var d = MQDefaults.load();
+    document.querySelectorAll('#spDefaults [data-sp]').forEach(function (g) {
+      var sp = d.species[+g.dataset.sp];
+      g.querySelectorAll('[data-k]').forEach(function (f) {
+        var k = f.dataset.k;
+        sp[k] = (k === 'days' || k === 'weight') ? Math.max(0, Math.round(Number(f.value) || 0)) : f.value;
+      });
+    });
+    document.querySelectorAll('#spDefaults [data-pct] [data-k]').forEach(function (f) {
+      d.nutritionPct[f.dataset.k] = Math.max(1, Math.min(50, Math.round(Number(f.value) || 1)));
+    });
+    MQDefaults.save(d);
+    toast('Defaults saved');
+  }
+  $('#spDefaults').addEventListener('change', saveDefaults);
+  $('#resetDefaults').addEventListener('click', function () {
+    if (!confirm('Put all species defaults back to the built-in values?')) return;
+    MQDefaults.reset(); renderDefaults(); toast('Defaults reset');
+  });
+
   function renderSettings() {
+    renderDefaults();
     $('#device').value = cfg.device || '';
     $('#removeHours').value = String(cfg.removeHours);
     $('#theme').value = cfg.theme;
@@ -596,7 +636,7 @@
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(function () {});
   updateSyncUi();
   autoRemove();
-  show('home');
+  show(location.hash === '#settings' ? 'settings' : 'home');   // labels.html links here for species defaults
   // check batches scanned offline, then tell the user about any the tracker does not know
   checkBatches(function () { setTimeout(alertMissing, 300); });
   sync();

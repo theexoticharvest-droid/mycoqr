@@ -67,6 +67,10 @@
   .note { background: var(--warnbg); color: var(--warn); border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
   .note.red { background: var(--redbg); color: var(--red); }
   label.set { display: block; font-size: 13px; color: var(--mute); margin-bottom: 6px; }
+  .defs h3 { margin: 14px 0 6px; font-size: 15px; } .defs h3:first-child { margin-top: 4px; }
+  .defs .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .defs label { font-size: 12px; color: var(--mute); }
+  .defs input, .defs select { padding: 8px; font-size: 15px; margin-top: 3px; }
   .list { list-style: none; margin: 0; padding: 0; }
   .list li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 15px; }
   .list li:first-child { border-top: 0; }
@@ -196,6 +200,12 @@
       </select>
       <div class="muted" style="margin-top:8px">Removed batches stay in the Google Sheet. Scanning one of their bags brings its history back from the tracker.</div>
     </div>
+    <div class="card defs">
+      <h2>Species defaults</h2>
+      <div class="muted" style="margin-bottom:6px">Filled in on the Labels page when a species is picked. Saved on this device only, so set them on the computer you print from.</div>
+      <div id="spDefaults"></div>
+      <button class="btn ghost small" id="resetDefaults">Reset to built-in defaults</button>
+    </div>
     <div class="card">
       <h2>Appearance</h2>
       <select id="theme">
@@ -214,6 +224,7 @@
 <div id="toast"></div>
 
 <script src="vendor/jsQR.js"></script>
-<script src="app.js?v=5"></script>
+<script src="defaults.js"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
