@@ -12,7 +12,7 @@
  */
 var TAB = 'Entries';
 var BATCH_TAB = 'Batches';
-var BATCH_COLS = ['batch', 'species', 'inoculation', 'days_to_fruiting', 'spawn', 'bags', 'added_at'];
+var BATCH_COLS = ['batch', 'species', 'inoculation', 'days_to_fruiting', 'spawn', 'bags', 'added_at', 'substrate_type'];
 
 function doPost(e) {
   var lock = LockService.getScriptLock();
@@ -53,7 +53,7 @@ function addBatch(b) {
   var id = String(b.batch || '').toUpperCase().trim();
   if (!/^[A-Z0-9][A-Z0-9-]*$/.test(id)) return { ok: false, error: 'bad batch id' };
   var sh = batchSheet();
-  var row = [id, b.species || '', b.inoc || '', Number(b.days) || 0, b.spawn || '', Number(b.bags) || 0, new Date()].map(safe);
+  var row = [id, b.species || '', b.inoc || '', Number(b.days) || 0, b.spawn || '', Number(b.bags) || 0, new Date(), b.recipe || ''].map(safe);
   row[2] = "'" + String(b.inoc || '');   // keep the date as typed text (yyyy-mm-dd)
   var at = findBatch(sh, id);
   if (at > 0) {
@@ -74,7 +74,7 @@ function doGet(e) {
     var at = findBatch(sh, id);
     if (at < 0) return reply({ ok: true, found: false });
     var r = sh.getRange(at, 1, 1, BATCH_COLS.length).getValues()[0];
-    var batch = { batch: id, species: String(r[1]), inoc: isoText(r[2]), days: Number(r[3]) || 0, spawn: String(r[4]), bags: Number(r[5]) || 0 };
+    var batch = { batch: id, species: String(r[1]), inoc: isoText(r[2]), days: Number(r[3]) || 0, spawn: String(r[4]), bags: Number(r[5]) || 0, recipe: String(r[7] || '') };
 
     var bags = {};
     var es = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TAB);
@@ -105,6 +105,7 @@ function batchSheet() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName(BATCH_TAB) || ss.insertSheet(BATCH_TAB);
   if (sh.getLastRow() === 0) sh.appendRow(BATCH_COLS);
+  else if (sh.getRange(1, BATCH_COLS.length).getValue() === '') sh.getRange(1, 1, 1, BATCH_COLS.length).setValues([BATCH_COLS]);   // tab made before a column was added
   return sh;
 }
 

@@ -43,7 +43,9 @@
   .label .qr svg { width: 30mm; height: 30mm; display: block; }
   .label .write { display: flex; border-top: 0.3mm solid #000; font-size: 6.2pt; height: 8.5mm; }
   .label .write div { flex: 1; padding: .5mm 1.2mm; border-left: 0.2mm solid #000; }
-  .label .write div:first-child { flex: 1.6; border-left: 0; }
+  .label .write div:first-child { flex: 1.9; border-left: 0; }
+  .label .write .recipe b { display: block; font-size: 6.6pt; line-height: 1.1; }
+  .fields input[type=range] { padding: 0; margin-top: 9px; border: 0; }
   .sheet.r5 .label .qr svg { width: 38mm; height: 38mm; }
   .sheet.r5 .label .code { font-size: 19pt; }
   .sheet.r5 .label .name { font-size: 10.5pt; }
@@ -51,6 +53,7 @@
   .sheet.r5 .label .bagid.long { font-size: 13pt; }
   .sheet.r5 .label table { font-size: 8.2pt; }
   .sheet.r5 .label .write { height: 10mm; }
+  .sheet.r5 .label .write .recipe b { font-size: 7.6pt; }
 
   @page { size: A4; margin: 0; }
   @media print {
@@ -75,10 +78,14 @@
         <option value="Reishi (G. Lucidum)">
       </datalist></label>
     <label>Batch #<input id="batch" value="LM-26-B02"></label>
-    <label>Inoculation date<input id="inoc" type="date"></label>
+    <label>Inoculation date (today unless changed)<input id="inoc" type="date"></label>
     <label>Days to fruiting (auto, at 24 &deg;C)<input id="days" type="number" min="0" value="21"></label>
     <label>Spawn source &amp; gen<input id="spawn" value="S-002 : WPM (G1)"></label>
     <label>Number of bags<input id="bags" type="number" min="1" max="99" value="10"></label>
+    <label>Pellets<select id="pellets"><option value="GFG">GFG</option><option value="MAI">MAI</option></select></label>
+    <label>Nutrition<select id="nutrition"><option value="Wheat Bran">Wheat Bran</option><option value="Soy Hull">Soy Hull</option><option value="">None (pellets only)</option></select></label>
+    <label>Nutrition %: <span id="nutriPctOut">15</span> %<input id="nutriPct" type="range" min="1" max="50" step="1" value="15"></label>
+    <label>2% gypsum<select id="gypsum"><option value="yes">Yes</option><option value="no">No</option></select></label>
     <label>Labels per A4 page<select id="per"><option value="12">12 (recommended)</option><option value="10">10 (taller)</option></select></label>
   </div>
   <div class="actions">
@@ -96,15 +103,18 @@
 <script>
 (function () {
   var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  var ids = ['company','species','batch','inoc','days','spawn','bags','per'];
+  var ids = ['company','species','batch','inoc','days','spawn','bags','pellets','nutrition','nutriPct','gypsum','per'];
   var el = {};
   ids.forEach(function (id) { el[id] = document.getElementById(id); });
 
   // restore last-used values
   var saved = {};
   try { saved = JSON.parse(localStorage.getItem('mq_label_form') || '{}'); } catch (e) {}
-  ids.forEach(function (id) { if (saved[id] != null && saved[id] !== '') el[id].value = saved[id]; });
-  if (!el.inoc.value) el.inoc.value = isoDate(new Date());
+  // the inoculation date is not restored: it starts at today's date every time the page opens
+  ids.forEach(function (id) { if (id !== 'inoc' && saved[id] != null && saved[id] !== '') el[id].value = saved[id]; });
+  el.inoc.value = isoDate(new Date());
+  // a saved choice that is no longer in a list (older spelling) falls back to the first option
+  ['pellets', 'nutrition', 'gypsum', 'per'].forEach(function (id) { if (el[id].selectedIndex < 0) el[id].selectedIndex = 0; });
 
   qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
 
@@ -137,7 +147,13 @@
 
     if (!/^[A-Z0-9][A-Z0-9-]*$/.test(batch)) { msg.textContent = 'Batch # may only use letters, digits and dashes.'; return; }
     if (!v.inoc) { msg.textContent = 'Pick an inoculation date.'; return; }
-    current = { batch: batch, species: clean(v.species), inoc: v.inoc, days: days, spawn: clean(v.spawn), bags: n };
+    var pct = Math.max(1, Math.min(50, parseInt(v.nutriPct, 10) || 15));
+    document.getElementById('nutriPctOut').textContent = pct;
+    // same wording as the sheet's Substrate type column, e.g. "GFG Hardwood Pellets + 15% Wheat Bran, no gypsum"
+    var nutri = { 'wheat bran': 'Wheat Bran', 'soy hull': 'Soy Hull' }[String(v.nutrition).toLowerCase()] || '';
+    var recipe = v.pellets + ' Hardwood Pellets' + (nutri ? ' + ' + pct + '% ' + nutri : '') + (v.gypsum === 'no' ? ', no gypsum' : '');
+    el.nutriPct.disabled = !nutri;
+    current = { batch: batch, species: clean(v.species), inoc: v.inoc, days: days, spawn: clean(v.spawn), bags: n, recipe: recipe };
     updateAddBtn();
 
     var d0 = parseIso(v.inoc);
@@ -150,7 +166,7 @@
     var spName = spParts[0].trim(), spLatin = (spParts[1] || '').replace(')', '').trim();
     // write-in boxes: one flush, or two for Lion's Mane (the only one that gives a second)
     var flushes = /lion/i.test(v.species) ? 2 : 1;
-    var boxes = '<div>To fruiting (date)</div>';
+    var boxes = '<div class="recipe">Substrate<b>' + esc(recipe) + '</b></div>';
     for (var f = 1; f <= flushes; f++) boxes += '<div>' + (flushes > 1 ? 'Flush ' + f : 'Harvest') + ' (g)</div>';
     var width = n > 9 ? 2 : 2; // bag number is always at least two digits
 
@@ -263,7 +279,12 @@
         tMsg.textContent = navigator.onLine ? 'Could not add the batch (' + err.message + '). Try again.' : 'No internet - connect and try again.';
       });
   });
-  document.getElementById('print').addEventListener('click', function () { window.print(); });
+  var openedOn = el.inoc.value;
+  document.getElementById('print').addEventListener('click', function () {
+    var today = isoDate(new Date());
+    if (el.inoc.value === openedOn && openedOn !== today) { el.inoc.value = openedOn = today; render(); }
+    window.print();
+  });
   render();
 })();
 </script>
