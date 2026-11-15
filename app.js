@@ -1,5 +1,6 @@
 /* MycoQR - scan a substrate bag, log harvest weight or discard it.
-   All data lives in this phone's storage; optional sync posts each entry to a tracker URL. */
+   Batches must exist in the tracker (Google Sheet). Entries are kept on the phone and sent to the tracker;
+   a batch leaves the phone a while after it is fully sent (Settings). */
 (function () {
   'use strict';
 
@@ -10,9 +11,14 @@
   // ---------- storage ----------
   function load(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
   function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
-  var batches = load('mq_batches', {});   // id -> {species, inoc, days, spawn, bags}
+  // id -> {species, inoc, days, spawn, bags, status, seenAt, syncedAt}
+  // status: 'ok' = confirmed in the tracker, 'unchecked' = scanned offline, 'missing' = tracker says it does not exist
+  var batches = load('mq_batches', {});
   var events = load('mq_events', []);     // {id, ts, bag, batch, type, grams, flush, reason, note, device, voided, synced}
-  var cfg = load('mq_cfg', { device: '' });
+  var cfg = load('mq_cfg', {});
+  if (cfg.removeHours == null) cfg.removeHours = 24;   // 0 = keep batches on the phone
+  if (!cfg.theme) cfg.theme = 'light';
+  var remote = {};   // batch id -> {bag id -> {harvests, fruiting, discard}} as last read from the tracker (not stored)
   // Google Sheets tracker (Apps Script web app). Built in so phones need no setup; change here if redeployed.
   var TRACKER_URL = 'https://script.google.com/macros/s/AKfycbwfLHzk_PuJ6jg2eHLCgG_A_QxPE2lH_K8tjVcDEoHnPRFIgH1Nd92xH8c3sKLU7cbc/exec';
   function persist() { save('mq_batches', batches); save('mq_events', events); }
@@ -64,48 +70,155 @@
     return { bag: bag, batch: batchOf(bag), info: info };
   }
 
+  function applyInfo(b, info) {
+    if (info) { b.species = info.species; b.inoc = info.inoc; b.days = info.days; b.spawn = info.spawn; b.bags = Math.max(b.bags || 0, info.bags); }
+  }
+
+  // ---------- tracker lookup ----------
+  // GET ?batch=ID -> {ok, found, batch:{...}, bags:{...}}
+  function lookup(id) {
+    return fetch(TRACKER_URL + '?batch=' + encodeURIComponent(id), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (!j || !j.ok) throw new Error('bad reply'); return j; });
+  }
+  // Store what the tracker said about a batch. Returns true if it exists there.
+  function takeLookup(id, j) {
+    if (!j.found) {
+      if (batches[id]) { batches[id].status = 'missing'; persist(); }
+      return false;
+    }
+    var b = batches[id] || {};
+    var wasOk = b.status === 'ok';
+    b.species = j.batch.species || b.species || ''; b.inoc = j.batch.inoc || b.inoc || '';
+    b.days = j.batch.days || b.days || 0; b.spawn = j.batch.spawn || b.spawn || '';
+    b.bags = Math.max(j.batch.bags || 0, b.bags || 0);
+    b.status = 'ok'; b.seenAt = b.seenAt || Date.now();
+    batches[id] = b;
+    remote[id] = j.bags || {};
+    if (!wasOk) renumberBatch(id);   // flushes logged offline follow on from what the tracker already has
+    persist();
+    return true;
+  }
+
+  var looking = false;
   function openCode(text) {
     var c = parseCode(text);
     if (!c) { toast('Not a MycoQR bag code'); return false; }
-    var b = batches[c.batch] || { species: '', inoc: '', days: 0, spawn: '', bags: 0 };
-    if (c.info) { b.species = c.info.species; b.inoc = c.info.inoc; b.days = c.info.days; b.spawn = c.info.spawn; b.bags = Math.max(b.bags, c.info.bags); }
-    b.bags = Math.max(b.bags, bagNo(c.bag));
-    batches[c.batch] = b;
-    persist();
-    if (navigator.vibrate) navigator.vibrate(40);
-    showBag(c.bag);
+    if (looking) return false;
+    var b = batches[c.batch];
+    function open() {
+      var x = batches[c.batch];
+      x.bags = Math.max(x.bags || 0, bagNo(c.bag)); x.seenAt = Date.now();
+      persist();
+      if (navigator.vibrate) navigator.vibrate(40);
+      showBag(c.bag);
+    }
+    function offline() {   // cannot ask the tracker: keep the bag, check later
+      var x = batches[c.batch] || { species: '', inoc: '', days: 0, spawn: '', bags: 0 };
+      if (x.status !== 'ok' && x.status !== 'missing') { applyInfo(x, c.info); x.status = 'unchecked'; }
+      batches[c.batch] = x;
+      open();
+    }
+    if (b && b.status === 'ok') {
+      open();
+      if (navigator.onLine) lookup(c.batch).then(function (j) {   // refresh what other phones have logged
+        if (takeLookup(c.batch, j) && currentBag === c.bag && $('#v-bag').classList.contains('on')) showBag(c.bag);
+      }).catch(function () {});
+      return true;
+    }
+    if (!navigator.onLine) { offline(); return true; }
+    looking = true; toast('Checking tracker…');
+    lookup(c.batch).then(function (j) {
+      looking = false;
+      if (!takeLookup(c.batch, j)) {
+        updateSyncUi();
+        alert('Batch ' + c.batch + ' is not in the tracker.\n\nAdd it from the Labels page (print, then Add to tracker) before logging its bags.');
+        return;
+      }
+      open(); sync();
+    }).catch(function () { looking = false; offline(); });
     return true;
+  }
+
+  // Check batches scanned offline (and ones the tracker did not know) once there is internet.
+  function checkBatches(done) {
+    var ids = Object.keys(batches).filter(function (id) { return batches[id].status !== 'ok'; });
+    if (!ids.length || !navigator.onLine) { if (done) done(); return; }
+    var left = ids.length;
+    ids.forEach(function (id) {
+      lookup(id).then(function (j) {
+        var before = batches[id] && batches[id].status;
+        if (batches[id]) takeLookup(id, j);
+        if (!j.found && before === 'unchecked' && !done) toast('Batch ' + id + ' is not in the tracker - its entries are held');
+      }).catch(function () {}).then(function () {
+        if (--left === 0) { updateSyncUi(); sync(); if (done) done(); }
+      });
+    });
+  }
+  function alertMissing() {
+    var ids = Object.keys(batches).filter(function (id) { return batches[id].status === 'missing'; });
+    if (!ids.length) return;
+    alert(ids.map(function (id) {
+      var n = events.filter(function (e) { return e.batch === id && !e.voided && e.type !== 'void'; }).length;
+      return 'Batch ' + id + ' was scanned offline but is not in the tracker. Its ' + n + ' entr' + (n === 1 ? 'y was' : 'ies were') + ' not sent.';
+    }).join('\n\n') + '\n\nAdd it from the Labels page (it will then sync), or delete it under Data.');
   }
 
   // ---------- queries ----------
   function live(type, bag) {
     return events.filter(function (e) { return !e.voided && e.type === type && (!bag || e.bag === bag); });
   }
-  function bagTotal(bag) { return live('harvest', bag).reduce(function (s, e) { return s + e.grams; }, 0); }
+  // A bag as the phone and the tracker together know it. Tracker items carry ro: true (view-only).
+  function bagState(bag) {
+    var r = (remote[batchOf(bag)] || {})[bag] || {}, mine = {};
+    events.forEach(function (e) { mine[e.id] = 1; if (e.ref) mine[e.ref] = 1; });
+    function ro(x) { return x && !mine[x.id] ? { id: x.id, ts: x.ts, grams: x.grams, flush: x.flush, reason: x.reason, note: x.note, ro: true } : null; }
+    var rh = (r.harvests || []).map(ro).filter(Boolean);
+    return {
+      remoteHarvests: rh.length,
+      harvests: rh.concat(live('harvest', bag)),
+      fruiting: live('fruiting', bag)[0] || ro(r.fruiting),
+      discard: live('discard', bag)[0] || ro(r.discard)
+    };
+  }
+  function bagTotal(bag) { return bagState(bag).harvests.reduce(function (s, e) { return s + e.grams; }, 0); }
+  // keep this phone's flushes numbered after the tracker's: 1, 2, 3...
+  function renumberBag(bag) {
+    var base = bagState(bag).remoteHarvests;
+    live('harvest', bag).forEach(function (x, i) { if (x.flush !== base + i + 1) { x.flush = base + i + 1; x.synced = false; } });
+  }
+  function renumberBatch(id) {
+    var seen = {};
+    events.forEach(function (e) { if (e.batch === id && e.type === 'harvest' && !seen[e.bag]) { seen[e.bag] = 1; renumberBag(e.bag); } });
+  }
 
   // ---------- views ----------
-  var currentBag = null;
+  var currentBag = null, prevView = 'home';
   function show(view) {
     document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('on', v.id === 'v-' + view); });
     // home has no tab bar; a bag belongs to the Scan tab and a batch table to the Data tab
+    if (view !== 'settings') prevView = view;
     var tab = view === 'bag' ? 'scan' : view === 'batches' ? 'data' : view;
     document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === tab); });
-    $('nav').hidden = view === 'home';
+    $('nav').hidden = view === 'home' || view === 'settings';
+    $('#setBtn').hidden = view === 'settings';
     $('#homeBtn').hidden = view === 'home';
     if (view === 'scan') startCam(); else stopCam();
     if (view === 'home') renderHome();
     if (view === 'data') renderData();
+    if (view === 'settings') renderSettings();
     $('main').scrollTop = 0;
   }
 
   function showBag(bag) {
     currentBag = bag;
     var b = batches[batchOf(bag)] || {};
-    var harvests = live('harvest', bag);
-    var discard = live('discard', bag)[0];
-    var fruiting = live('fruiting', bag)[0];
+    var st = bagState(bag);
+    var harvests = st.harvests, discard = st.discard, fruiting = st.fruiting;
     var age = daysSince(b.inoc);
     var h = '<button class="back" data-act="scan">&lsaquo; Scan next bag</button>';
+    if (b.status === 'unchecked') h += '<div class="note">Not checked with the tracker yet - entries are held on this phone and checked when there is internet.</div>';
+    if (b.status === 'missing') h += '<div class="note red">Batch ' + esc(batchOf(bag)) + ' is not in the tracker. Entries stay on this phone and are not sent. Add it from the Labels page.</div>';
     h += '<div class="card"><div class="row"><p class="bagid">' + esc(bag) + '</p>' +
          '<span class="tag fit' + (discard ? ' red">Discarded' : fruiting ? '">Fruiting' : '">Incubating') + '</span></div>' +
          '<div class="kv" style="margin-top:10px">' +
@@ -121,7 +234,8 @@
     if (discard) {
       h += '<div class="card"><h2>Discarded ' + fmtDate(discard.ts) + '</h2><div>' + esc(discard.reason) +
            (discard.note ? ' - ' + esc(discard.note) : '') + '</div>' +
-           '<button class="btn ghost small" data-act="void" data-id="' + discard.id + '">Undo discard</button></div>';
+           (discard.ro ? '<div class="muted" style="margin-top:6px">Logged in the tracker - change it in the sheet.</div>' :
+           '<button class="btn ghost small" data-act="void" data-id="' + discard.id + '">Undo discard</button>') + '</div>';
     } else {
       if (!fruiting) {
         h += '<div class="card"><h2>Bag opened?</h2><div class="muted">Tap when this bag is opened and moved to fruiting.</div>' +
@@ -139,10 +253,10 @@
     if (harvests.length) {
       h += '<div class="card"><h2>Harvests</h2><ul class="list">' + harvests.map(function (e) {
         return '<li><div class="grow"><b>' + grams(e.grams) + '</b><div class="muted">Flush ' + e.flush + ' - ' + fmtDate(e.ts) + '</div></div>' +
-               '<button class="x" data-act="void" data-id="' + e.id + '" aria-label="Delete">&#10005;</button></li>';
+               (e.ro ? '<span class="muted">in tracker</span>' : '<button class="x" data-act="void" data-id="' + e.id + '" aria-label="Delete">&#10005;</button>') + '</li>';
       }).join('') + '</ul></div>';
     }
-    if (fruiting && !discard) {
+    if (fruiting && !discard && !fruiting.ro) {
       h += '<button class="btn ghost small" data-act="void" data-id="' + fruiting.id + '">Undo sent to fruiting</button>';
     }
     $('#v-bag').innerHTML = h;
@@ -175,44 +289,90 @@
     }
     $('#batchList').innerHTML = ids.map(function (id) {
       var b = batches[id];
-      var total = live('harvest').filter(function (e) { return e.batch === id; }).reduce(function (s, e) { return s + e.grams; }, 0);
-      var lost = live('discard').filter(function (e) { return e.batch === id; }).length;
-      return '<div class="card" data-batch="' + esc(id) + '"><div class="row"><h2 style="margin:0">' + esc(id) + '</h2>' +
+      var total = 0, lost = 0;
+      bagsOf(id).forEach(function (bag) { total += bagTotal(bag); if (bagState(bag).discard) lost++; });
+      return '<div class="card" data-batch="' + esc(id) + '"><div class="row"><h2 style="margin:0">' + esc(id) + statusTag(b) + '</h2>' +
         '<span class="muted fit">' + fmtDate(b.inoc) + '</span></div><div class="muted">' + esc(b.species || '') + '</div>' +
         '<div class="stat"><div><b>' + grams(total) + '</b><span>YIELD</span></div><div><b>' + b.bags + '</b><span>BAGS</span></div>' +
         '<div><b>' + lost + '</b><span>DISCARDED</span></div></div></div>';
     }).join('');
   }
 
+  function statusTag(b) {
+    return b.status === 'unchecked' ? ' <span class="tag warn">Not checked</span>' :
+           b.status === 'missing' ? ' <span class="tag red">Not in tracker</span>' : '';
+  }
+  // bag ids 1..bags; labels print at least two digits, but use whatever was actually scanned
+  function bagsOf(id) {
+    var b = batches[id] || {}, out = [], w = String(Math.max(b.bags || 0, 10)).length;
+    for (var i = 1; i <= (b.bags || 0); i++) {
+      var n = String(i); while (n.length < w) n = '0' + n;
+      var seen = events.filter(function (e) { return e.batch === id && bagNo(e.bag) === i; })[0];
+      out.push(seen ? seen.bag : id + '-' + n);
+    }
+    return out;
+  }
   function showBatch(id) {
     var b = batches[id]; if (!b) return;
-    var rows = '', total = 0, w = String(Math.max(b.bags, 10)).length;
-    for (var i = 1; i <= b.bags; i++) {
-      var n = String(i); while (n.length < w) n = '0' + n;
-      var bag = id + '-' + n;
-      // labels always print at least two digits; fall back to whatever was actually scanned
-      var seen = events.filter(function (e) { return e.batch === id && bagNo(e.bag) === i; })[0];
-      if (seen) bag = seen.bag;
-      var t = bagTotal(bag), f = live('harvest', bag).length, d = live('discard', bag)[0];
+    var rows = '', total = 0;
+    bagsOf(id).forEach(function (bag) {
+      var st = bagState(bag), t = bagTotal(bag), f = st.harvests.length, d = st.discard;
       total += t;
-      rows += '<tr class="tap" data-bag="' + esc(bag) + '"><td>Bag ' + n + '</td><td>' + f + '</td><td>' + (f ? grams(t) : '-') + '</td>' +
-              '<td>' + (d ? '<span class="tag red">' + esc(d.reason.split(' - ')[0]) + '</span>' :
-                        live('fruiting', bag).length ? '<span class="tag">Fruiting</span>' : '') + '</td></tr>';
-    }
+      rows += '<tr class="tap" data-bag="' + esc(bag) + '"><td>Bag ' + pad(bagNo(bag)) + '</td><td>' + f + '</td><td>' + (f ? grams(t) : '-') + '</td>' +
+              '<td>' + (d ? '<span class="tag red">' + esc(String(d.reason).split(' - ')[0]) + '</span>' :
+                        st.fruiting ? '<span class="tag">Fruiting</span>' : '') + '</td></tr>';
+    });
+    var mine = events.filter(function (e) { return e.batch === id && !e.voided && e.type !== 'void'; }).length;
     $('#v-batches').innerHTML = '<button class="back" data-act="batches">&lsaquo; Data</button>' +
-      '<div class="card"><h2>' + esc(id) + '</h2><div class="muted">' + esc(b.species || '') + ' - inoculated ' + fmtDate(b.inoc) + '</div>' +
+      '<div class="card"><h2>' + esc(id) + statusTag(b) + '</h2><div class="muted">' + esc(b.species || '') + ' - inoculated ' + fmtDate(b.inoc) + '</div>' +
       '<table style="margin-top:10px"><tr><th>Bag</th><th>Flushes</th><th>Yield</th><th></th></tr>' + rows +
-      '<tr><td><b>Total</b></td><td></td><td><b>' + grams(total) + '</b></td><td></td></tr></table></div>';
+      '<tr><td><b>Total</b></td><td></td><td><b>' + grams(total) + '</b></td><td></td></tr></table></div>' +
+      '<button class="btn red small" data-act="delBatch" data-id="' + esc(id) + '">Delete batch from this phone</button>' +
+      '<div class="muted" style="margin-top:6px;text-align:center">' + mine + ' entr' + (mine === 1 ? 'y' : 'ies') + ' on this phone. The tracker copy is not touched.</div>';
     show('batches');
+    if (b.status === 'ok' && !remote[id] && navigator.onLine) {   // fetch other phones' and removed entries once
+      lookup(id).then(function (j) { if (takeLookup(id, j) && $('#v-batches').classList.contains('on')) showBatch(id); }).catch(function () {});
+    }
+  }
+
+  // Remove a batch and everything logged for it from this phone (never from the tracker).
+  function removeBatch(id) {
+    delete batches[id]; delete remote[id];
+    events = events.filter(function (e) { return e.batch !== id; });
+    persist();
+  }
+  // Batches fully sent to the tracker leave the phone after cfg.removeHours of no activity.
+  function autoRemove() {
+    var hrs = Number(cfg.removeHours); if (!(hrs > 0)) return;
+    var now = Date.now(), gone = [];
+    Object.keys(batches).forEach(function (id) {
+      var b = batches[id];
+      if (b.status !== 'ok') return;
+      if (events.some(function (e) { return e.batch === id && !e.synced; })) return;
+      if (currentBag && batchOf(currentBag) === id && $('#v-bag').classList.contains('on')) return;
+      var last = Math.max(b.syncedAt || 0, b.seenAt || 0);
+      if (!last) { b.seenAt = now; return; }   // batch from before this rule: start its clock now
+      if (now - last > hrs * 3600000) gone.push(id);
+    });
+    gone.forEach(removeBatch);
+    persist();
+    if (gone.length && $('#v-home').classList.contains('on')) renderHome();
   }
 
   function renderData() {
     renderBatches();
     var h = live('harvest').length, d = live('discard').length;
     $('#countLine').textContent = h + ' harvest entries, ' + live('fruiting').length + ' sent to fruiting, ' + d + ' discards, ' + Object.keys(batches).length + ' batches on this phone.';
-    $('#device').value = cfg.device || '';
+    $('#nameNeeded').hidden = !!cfg.device;
     updateSyncUi();
   }
+  function renderSettings() {
+    $('#device').value = cfg.device || '';
+    $('#removeHours').value = String(cfg.removeHours);
+    $('#theme').value = cfg.theme;
+    updateSyncUi();
+  }
+  function applyTheme() { document.documentElement.setAttribute('data-theme', cfg.theme === 'dark' ? 'dark' : 'light'); }
 
   // ---------- actions ----------
   function addEvent(e) {
@@ -241,10 +401,20 @@
       toast(currentBag + ' sent to fruiting');
       return show('scan');
     }
+    if (act === 'settings') return show('settings');
+    if (act === 'back') return prevView === 'bag' && currentBag ? showBag(currentBag) : show(prevView);
+    if (act === 'delBatch') {
+      var id = t.dataset.id, mine = events.filter(function (x) { return x.batch === id && !x.voided && x.type !== 'void'; }).length;
+      var unsent = events.filter(function (x) { return x.batch === id && !x.synced; }).length;
+      if (!confirm('Remove ' + id + ' and its ' + mine + ' entr' + (mine === 1 ? 'y' : 'ies') + ' from this phone?\n\nThe tracker copy is not touched.' +
+                   (unsent ? '\n\nWARNING: ' + unsent + ' change' + (unsent === 1 ? ' has' : 's have') + ' not been sent to the tracker and will be lost.' : ''))) return;
+      removeBatch(id); updateSyncUi(); toast(id + ' removed from this phone');
+      return show('data');
+    }
     if (act === 'saveHarvest') {
       var g = parseFloat($('#g').value);
       if (!(g > 0) || g > 20000) { toast('Enter the weight in grams'); $('#g').focus(); return; }
-      var flush = live('harvest', currentBag).length + 1;
+      var flush = bagState(currentBag).harvests.length + 1;
       addEvent({ bag: currentBag, type: 'harvest', grams: Math.round(g * 10) / 10, flush: flush });
       toast('Saved ' + grams(g) + ' - ' + currentBag + ' flush ' + flush);
       return show('scan');
@@ -262,7 +432,7 @@
       if (!confirm(what)) return;
       e.voided = true;
       // renumber the remaining flushes of this bag so they stay 1, 2, 3...
-      live('harvest', e.bag).forEach(function (x, i) { if (x.flush !== i + 1) { x.flush = i + 1; x.synced = false; } });
+      renumberBag(e.bag);
       events.push({ id: uid(), ts: new Date().toISOString(), bag: e.bag, batch: e.batch, type: 'void', ref: e.id, device: cfg.device || '', synced: false });
       persist(); sync(); showBag(e.bag);
     }
@@ -273,6 +443,8 @@
   // saved on every keystroke, so it survives closing the app straight after typing
   $('#device').addEventListener('input', function () { cfg.device = this.value.trim(); save('mq_cfg', cfg); updateSyncUi(); });
   $('#device').addEventListener('change', function () { sync(); });
+  $('#removeHours').addEventListener('change', function () { cfg.removeHours = Number(this.value) || 0; save('mq_cfg', cfg); autoRemove(); });
+  $('#theme').addEventListener('change', function () { cfg.theme = this.value; save('mq_cfg', cfg); applyTheme(); });
   $('#syncNow').addEventListener('click', function () {
     if (!cfg.device) { toast('Enter a phone name first'); $('#device').focus(); return; }
     sync(true);
@@ -309,13 +481,17 @@
 
   // ---------- sync (optional) ----------
   var syncing = false;
-  function pending() { return events.filter(function (e) { return !e.synced; }); }
+  function okBatch(e) { var b = batches[e.batch]; return !!b && b.status === 'ok'; }
+  // unsent entries of batches confirmed in the tracker; entries of other batches are held
+  function pending() { return events.filter(function (e) { return !e.synced && okBatch(e); }); }
+  function held() { return events.filter(function (e) { return !e.synced && !okBatch(e) && e.type !== 'void'; }); }
   function updateSyncUi() {
-    var n = pending().length, pill = $('#syncPill');
+    var n = pending().length, k = held().length, pill = $('#syncPill');
     pill.hidden = false;
-    pill.textContent = !cfg.device ? 'Name needed' : n ? n + ' to sync' : 'Synced';
-    $('#syncLine').textContent = !cfg.device ? 'Nothing is sent until this phone has a name (above).' :
-      n ? n + ' entries waiting to send.' : 'Everything is sent.';
+    pill.textContent = !cfg.device ? 'Name needed' : n ? n + ' to sync' : k ? k + ' held' : 'Synced';
+    $('#syncLine').textContent = (!cfg.device ? 'Nothing is sent until this phone has a name (Settings, top right).' :
+      n ? n + ' entries waiting to send.' : 'Everything is sent.') +
+      (k ? ' ' + k + ' held: their batch is not confirmed in the tracker yet.' : '');
     $('#deviceLine').textContent = cfg.device ? 'Saved on this phone. Recorded with each entry.' : 'Required before entries can go to the tracker.';
     $('#deviceLine').style.color = cfg.device ? '' : 'var(--red)';
   }
@@ -334,13 +510,14 @@
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (!j || !j.ok) throw new Error('rejected');
-        batch.forEach(function (e) { e.synced = true; });
+        var now = Date.now();
+        batch.forEach(function (e) { e.synced = true; if (batches[e.batch]) batches[e.batch].syncedAt = now; });
         persist(); syncing = false; updateSyncUi();
-        if (pending().length) sync(loud); else if (loud) toast('Synced');
+        if (pending().length) sync(loud); else { if (loud) toast('Synced'); autoRemove(); }
       })
       .catch(function () { syncing = false; updateSyncUi(); if (loud) toast('Sync failed - will retry'); });
   }
-  window.addEventListener('online', function () { sync(); });
+  window.addEventListener('online', function () { checkBatches(); sync(); });
 
   // ---------- camera ----------
   var stream = null, raf = 0, detector = null, lastText = '', lastAt = 0;
@@ -406,13 +583,21 @@
     im.src = URL.createObjectURL(f);
   });
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) stopCam(); else if ($('#v-scan').classList.contains('on')) startCam();
+    if (document.hidden) { stopCam(); return; }
+    autoRemove();
+    if ($('#v-scan').classList.contains('on')) startCam();
   });
 
   // ---------- boot ----------
-  window.MycoQR = { openCode: openCode, parseCode: parseCode };   // used for testing
+  // used for testing
+  window.MycoQR = { openCode: openCode, parseCode: parseCode, autoRemove: autoRemove, checkBatches: checkBatches, alertMissing: alertMissing,
+                    state: function () { return { batches: batches, events: events, cfg: cfg, remote: remote }; } };
+  applyTheme();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(function () {});
   updateSyncUi();
+  autoRemove();
   show('home');
+  // check batches scanned offline, then tell the user about any the tracker does not know
+  checkBatches(function () { setTimeout(alertMissing, 300); });
   sync();
 })();

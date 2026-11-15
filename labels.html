@@ -14,6 +14,8 @@
   .fields input, .fields select { width: 100%; margin-top: 3px; padding: 7px 8px; font-size: 14px; border: 1px solid #b9c2b9; border-radius: 5px; }
   .actions { margin-top: 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   button { padding: 9px 18px; font-size: 15px; font-weight: bold; color: #fff; background: #2e6b34; border: 0; border-radius: 6px; cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.ok { background: #1f4d25; }
   .hint { font-size: 12px; color: #666; }
   .warn { color: #b00020; font-weight: bold; }
 
@@ -81,9 +83,11 @@
   </div>
   <div class="actions">
     <button id="print">Print labels</button>
+    <button id="addTracker" disabled title="Print this batch first">Add to tracker</button>
     <span class="hint">In the print dialog: A4, scale 100 %, margins None, background graphics ON.</span>
     <span class="hint warn" id="msg"></span>
   </div>
+  <div class="hint" id="trackerMsg" style="margin-top:8px">Add to tracker unlocks after you print this batch. Phones only accept batches that are in the tracker.</div>
 </div>
 
 <div id="sheets"></div>
@@ -129,9 +133,12 @@
     var out = document.getElementById('sheets');
     out.innerHTML = '';
     msg.textContent = '';
+    current = null; updateAddBtn();
 
     if (!/^[A-Z0-9][A-Z0-9-]*$/.test(batch)) { msg.textContent = 'Batch # may only use letters, digits and dashes.'; return; }
     if (!v.inoc) { msg.textContent = 'Pick an inoculation date.'; return; }
+    current = { batch: batch, species: clean(v.species), inoc: v.inoc, days: days, spawn: clean(v.spawn), bags: n };
+    updateAddBtn();
 
     var d0 = parseIso(v.inoc);
     var d1 = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + days);
@@ -221,6 +228,40 @@
   el.species.addEventListener('keydown', function (e) {
     // start editing the current name instead of retyping it
     if (!this.value && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Backspace')) { this.value = keptSpecies; e.preventDefault(); }
+  });
+  // ---------- Add to tracker ----------
+  // Same address as TRACKER_URL in app.js - keep the two in step if the script is redeployed to a new URL.
+  var TRACKER_URL = 'https://script.google.com/macros/s/AKfycbwfLHzk_PuJ6jg2eHLCgG_A_QxPE2lH_K8tjVcDEoHnPRFIgH1Nd92xH8c3sKLU7cbc/exec';
+  var current = null;          // batch details shown on the sheet right now
+  var printedKey = '';         // details of the sheet that was last printed
+  var addedKey = '';           // details last added to the tracker
+  var addBtn = document.getElementById('addTracker'), tMsg = document.getElementById('trackerMsg');
+  function keyOf(b) { return b ? JSON.stringify(b) : ''; }
+  function updateAddBtn() {
+    var k = keyOf(current);
+    addBtn.classList.toggle('ok', !!k && k === addedKey);
+    if (k && k === addedKey) { addBtn.disabled = true; addBtn.textContent = 'Added to tracker ✓'; return; }
+    addBtn.textContent = 'Add to tracker';
+    addBtn.disabled = !k || k !== printedKey;
+    addBtn.title = addBtn.disabled ? 'Print this batch first' : '';
+  }
+  window.addEventListener('afterprint', function () { printedKey = keyOf(current); updateAddBtn(); });
+  addBtn.addEventListener('click', function () {
+    var b = current; if (!b || keyOf(b) !== printedKey) return;
+    addBtn.disabled = true; addBtn.textContent = 'Adding…'; tMsg.textContent = '';
+    // text/plain keeps this a simple request, which Apps Script accepts without a CORS preflight
+    fetch(TRACKER_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                         body: JSON.stringify({ app: 'mycoqr', action: 'addBatch', batch: b }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok) throw new Error(j && j.error || 'rejected');
+        addedKey = keyOf(b); updateAddBtn();
+        tMsg.textContent = 'Batch ' + b.batch + (j.existed ? ' was already in the tracker - details updated.' : ' added to the tracker. Phones can now scan its bags.');
+      })
+      .catch(function (err) {
+        updateAddBtn();
+        tMsg.textContent = navigator.onLine ? 'Could not add the batch (' + err.message + '). Try again.' : 'No internet - connect and try again.';
+      });
   });
   document.getElementById('print').addEventListener('click', function () { window.print(); });
   render();

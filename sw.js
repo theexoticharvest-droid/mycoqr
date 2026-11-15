@@ -1,5 +1,5 @@
 // MycoQR service worker: lets the app open with no signal. Network first, cached copy as fallback.
-var CACHE = 'mycoqr-v4';
+var CACHE = 'mycoqr-v5';
 var SHELL = ['./', 'index.html', 'app.js', 'labels.html', 'vendor/jsQR.js', 'vendor/qrcode.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {
