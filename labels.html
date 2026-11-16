@@ -155,6 +155,8 @@
     // same wording as the sheet's Substrate type column, e.g. "GFG Hardwood Pellets + 15% Wheat Bran, no gypsum"
     var nutri = { 'wheat bran': 'Wheat Bran', 'soy hull': 'Soy Hull' }[String(v.nutrition).toLowerCase()] || '';
     var recipe = v.pellets + ' Hardwood Pellets' + (nutri ? ' + ' + pct + '% ' + nutri : '') + (v.gypsum === 'no' ? ', no gypsum' : '');
+    // the label shows it short, e.g. "GFG HWP + 15% WB, no GYP"; the sheet keeps the full wording
+    var recipeShort = v.pellets + ' HWP' + (nutri ? ' + ' + pct + '% ' + { 'Wheat Bran': 'WB', 'Soy Hull': 'SH' }[nutri] : '') + (v.gypsum === 'no' ? ', no GYP' : '');
     el.nutriPct.disabled = !nutri;
     var weight = Math.max(0, Math.round(Number(v.weight) || 0));
     current = { batch: batch, species: clean(v.species), inoc: v.inoc, days: days, spawn: clean(v.spawn), bags: n, recipe: recipe, weight: weight };
@@ -201,7 +203,7 @@
           '<table><tr><td>Inoculated</td><td>' + inocTxt + '</td></tr>' +
             '<tr><td>Fruiting from</td><td>' + fruitTxt + ' (+' + days + ' d)</td></tr>' +
             '<tr><td>Spawn</td><td>' + esc(v.spawn) + '</td></tr>' +
-            '<tr><td>Substrate</td><td class="wrap">' + esc(recipe) + '</td></tr>' +
+            '<tr><td>Substrate</td><td class="wrap">' + esc(recipeShort) + '</td></tr>' +
             (weight ? '<tr><td>Substrate wt</td><td>' + weight + ' g</td></tr>' : '') + '</table>' +
           '</div><div class="write">' + boxes + '</div></div>' +
         '<div class="qr">' + svg + '</div></div>';
@@ -287,7 +289,8 @@
       .then(function (j) {
         if (!j || !j.ok) throw new Error(j && j.error || 'rejected');
         addedKey = keyOf(b); updateAddBtn();
-        tMsg.textContent = 'Batch ' + b.batch + (j.existed ? ' was already in the tracker - details updated.' : ' added to the tracker. Phones can now scan its bags.');
+        var where = j.tab ? ' (' + j.tab + ' tab, row ' + j.row + ')' : '';
+        tMsg.textContent = 'Batch ' + b.batch + (j.existed ? ' was already in the tracker - details updated' + where + '.' : ' added to the tracker' + where + '. Phones can now scan its bags.');
       })
       .catch(function (err) {
         updateAddBtn();

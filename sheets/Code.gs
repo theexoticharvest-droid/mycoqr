@@ -7,11 +7,11 @@
  *      Update: Deploy > Manage deployments > pencil > Version: New version > Deploy (keeps the URL).
  *
  * Anyone holding the URL can add rows.
- * Tabs: "Batches" (one row per batch, added from the label page) and "Entries" (one row per
+ * Tabs: "Grow Room" (one row per batch, added from the label page) and "Entries" (one row per
  * harvest / fruiting / discard sent from a phone). Deleted entries are removed again by their id.
  */
 var TAB = 'Entries';
-var BATCH_TAB = 'Batches';
+var BATCH_TAB = 'Grow Room';   // the tab batches are written to (one row per batch)
 
 function doPost(e) {
   var lock = LockService.getScriptLock();
@@ -47,35 +47,48 @@ function doPost(e) {
   }
 }
 
-// Batches tab columns are found by their header text, so they can sit anywhere and match the
-// sheet's own wording ("Substrate type", "Substrate weight", ...). Other columns are left alone.
-// field -> [header to create if missing, other accepted headers]. Headers are compared ignoring
-// case, spaces and punctuation, so "Substrate weight (g)" = "substrate_weight_g" = "Substrate Weight".
+// Batches live in the "Grow Room" tab, one row per batch. Columns are found by their header text
+// (case, spaces, line breaks and punctuation ignored), so "Substrate\nWeight(g)" = "substrate weight g".
+// Only the columns MycoQR has data for are filled; no columns are added and every other column
+// (Days to Fruit, yields, revenue, notes, formulas) is left alone.
+// Batches added before 2026-11-16 went to a separate "Batches" tab; lookups still check it.
+// field -> [header used only when the tab is brand new and empty, accepted headers]
 var BATCH_FIELDS = [
-  ['batch', 'Batch', ['batch', 'batchid', 'batchno']],
   ['species', 'Species', ['species', 'speciesvariety', 'variety']],
-  ['inoc', 'Inoculation', ['inoculation', 'inoculationdate', 'inoculated', 'inocdate']],
-  ['days', 'Days to fruiting', ['daystofruiting', 'days']],
-  ['spawn', 'Spawn', ['spawn', 'spawnsource', 'spawnsourcegen']],
-  ['bags', 'Bags', ['bags', 'numberofbags', 'noofbags', 'bagcount']],
-  ['added', 'Added at', ['addedat', 'added']],
-  ['recipe', 'Substrate type', ['substratetype', 'substrate', 'substraterecipe', 'recipe']],
-  ['weight', 'Substrate weight (g)', ['substrateweight', 'substrateweightg', 'substrateweightgrams', 'substratewt', 'substratewtg']]
+  ['batch', 'Batch #', ['batch', 'batchid', 'batchno']],
+  ['inoc', 'Inoculation Date', ['inoculationdate', 'inoculation', 'inoculated', 'inocdate']],
+  ['expected', 'Expected Fruit Date', ['expectedfruitdate', 'expectedfruitingdate', 'expectedfruiting']],
+  ['days', '', ['daystofruiting']],            // only the old Batches tab; the Grow Room "Days to Fruit" column is not touched
+  ['recipe', 'Substrate Type', ['substratetype', 'substrate', 'substraterecipe', 'recipe']],
+  ['spawn', 'Spawn Source', ['spawnsource', 'spawn', 'spawnsourcegen']],
+  ['bags', 'Bags Inoculated', ['bagsinoculated', 'bags', 'numberofbags', 'noofbags', 'bagcount']],
+  ['weight', 'Substrate Weight(g)', ['substrateweightg', 'substrateweight', 'substrateweightgrams', 'substratewt', 'substratewtg']],
+  ['added', '', ['addedat']]                    // only the old Batches tab
 ];
+var OLD_BATCH_TAB = 'Batches';
 function norm(h) { return String(h).toLowerCase().replace(/[^a-z0-9]/g, ''); }
 
-// Column number (1-based) of each field in the Batches tab; adds a header for any that is missing.
+// Column number (1-based) of each field found in the tab's header row; 0 when the tab has no such column.
 function batchColumns(sh) {
-  var last = sh.getLastColumn();
-  var heads = last ? sh.getRange(1, 1, 1, last).getValues()[0].map(norm) : [];
+  if (sh.getLastRow() === 0) {   // brand-new empty tab: write a header row
+    var heads0 = BATCH_FIELDS.filter(function (f) { return f[1]; }).map(function (f) { return f[1]; });
+    sh.getRange(1, 1, 1, heads0.length).setValues([heads0]);
+  }
+  var heads = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(norm);
   var col = {};
   BATCH_FIELDS.forEach(function (f) {
     var at = -1;
     for (var i = 0; i < f[2].length && at < 0; i++) at = heads.indexOf(f[2][i]);
-    if (at < 0) { heads.push(norm(f[1])); at = heads.length - 1; sh.getRange(1, at + 1).setValue(f[1]); }
     col[f[0]] = at + 1;
   });
   return col;
+}
+
+// Date object for a yyyy-mm-dd text, so it shows in the sheet's own date format.
+function dateOf(iso, plusDays) {
+  var p = String(iso || '').split('-');
+  if (p.length !== 3) return '';
+  return new Date(+p[0], +p[1] - 1, +p[2] + (plusDays || 0), 12);
 }
 
 // Add a batch from the label page, or update its details if it is already there.
@@ -83,15 +96,29 @@ function addBatch(b) {
   var id = String(b.batch || '').toUpperCase().trim();
   if (!/^[A-Z0-9][A-Z0-9-]*$/.test(id)) return { ok: false, error: 'bad batch id' };
   var sh = batchSheet(), col = batchColumns(sh);
+  if (!col.batch) return { ok: false, error: 'no Batch # column in ' + BATCH_TAB };
   var val = {
-    batch: id, species: safe(b.species || ''), inoc: "'" + String(b.inoc || ''),   // date kept as typed text
-    days: Number(b.days) || 0, spawn: safe(b.spawn || ''), bags: Number(b.bags) || 0,
-    recipe: safe(b.recipe || ''), weight: Number(b.weight) || ''
+    species: safe(String(b.species || '').split('(')[0].trim()),   // "Reishi (G. Lucidum)" -> "Reishi", as in the sheet
+    batch: id, inoc: dateOf(b.inoc), expected: dateOf(b.inoc, Number(b.days) || 0),
+    recipe: safe(b.recipe || ''), spawn: safe(b.spawn || ''), bags: Number(b.bags) || '', weight: Number(b.weight) || ''
   };
   var at = findBatch(sh, id, col.batch), existed = at > 0;
-  if (!existed) { at = Math.max(sh.getLastRow(), 1) + 1; val.added = new Date(); }   // added_at only on the first add
-  Object.keys(val).forEach(function (k) { sh.getRange(at, col[k]).setValue(val[k]); });
-  return { ok: true, existed: existed };
+  if (!existed) at = firstFreeRow(sh, col);
+  Object.keys(val).forEach(function (k) { if (col[k]) sh.getRange(at, col[k]).setValue(val[k]); });
+  return { ok: true, existed: existed, tab: BATCH_TAB, row: at };
+}
+
+// First row under the header with no Batch # and no Species, so a new batch lands right after the
+// last one even when formulas or formatting run further down the tab.
+function firstFreeRow(sh, col) {
+  var last = sh.getLastRow();
+  if (last < 2) return 2;
+  var a = sh.getRange(2, col.batch, last - 1, 1).getValues();
+  var sp = col.species ? sh.getRange(2, col.species, last - 1, 1).getValues() : null;
+  for (var i = 0; i < a.length; i++) {
+    if (String(a[i][0]).trim() === '' && (!sp || String(sp[i][0]).trim() === '')) return i + 2;
+  }
+  return last + 1;
 }
 
 // GET ?batch=ID -> is the batch registered, and what has been logged for its bags so far.
@@ -99,13 +126,12 @@ function doGet(e) {
   try {
     var id = String((e.parameter && e.parameter.batch) || '').toUpperCase().trim();
     if (!id) return reply({ ok: false, error: 'batch missing' });
-    var sh = batchSheet(), col = batchColumns(sh);
-    var at = findBatch(sh, id, col.batch);
-    if (at < 0) return reply({ ok: true, found: false });
-    var r = sh.getRange(at, 1, 1, sh.getLastColumn()).getValues()[0];
-    function cell(k) { return r[col[k] - 1]; }
-    var batch = { batch: id, species: String(cell('species')), inoc: isoText(cell('inoc')), days: Number(cell('days')) || 0,
-                  spawn: String(cell('spawn')), bags: Number(cell('bags')) || 0, recipe: String(cell('recipe') || ''), weight: Number(cell('weight')) || 0 };
+    var batch = readBatch(batchSheet(), id);
+    if (!batch) {   // batches added before the move to Grow Room
+      var old = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(OLD_BATCH_TAB);
+      if (old) batch = readBatch(old, id);
+    }
+    if (!batch) return reply({ ok: true, found: false });
 
     var bags = {};
     var es = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TAB);
@@ -137,17 +163,32 @@ function batchSheet() {
   return ss.getSheetByName(BATCH_TAB) || ss.insertSheet(BATCH_TAB);
 }
 
-// Row number of the batch in the Batches tab, or -1.
+// The batch's details from a tab, or null if it is not there.
+function readBatch(sh, id) {
+  if (sh.getLastRow() < 2) return null;
+  var col = batchColumns(sh);
+  if (!col.batch) return null;
+  var at = findBatch(sh, id, col.batch);
+  if (at < 0) return null;
+  var r = sh.getRange(at, 1, 1, sh.getLastColumn()).getValues()[0];
+  function cell(k) { return col[k] ? r[col[k] - 1] : ''; }
+  var inoc = cell('inoc'), exp = cell('expected'), days = Number(cell('days')) || 0;
+  if (!days && inoc instanceof Date && exp instanceof Date) days = Math.round((exp - inoc) / 86400000);
+  return { batch: id, species: String(cell('species')).trim(), inoc: isoText(inoc), days: days, spawn: String(cell('spawn')),
+           bags: Number(cell('bags')) || 0, recipe: String(cell('recipe') || ''), weight: Number(cell('weight')) || 0 };
+}
+
+// Row number of the batch in a tab, or -1.
 function findBatch(sh, id, batchCol) {
   if (sh.getLastRow() < 2) return -1;
   var ids = sh.getRange(2, batchCol, sh.getLastRow() - 1, 1).getValues();
-  for (var i = 0; i < ids.length; i++) if (String(ids[i][0]).toUpperCase() === id) return i + 2;
+  for (var i = 0; i < ids.length; i++) if (String(ids[i][0]).toUpperCase().trim() === id) return i + 2;
   return -1;
 }
 
 function isoText(v) {
   if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
-  return String(v || '');
+  return String(v || '').replace(/^'/, '');
 }
 
 // Text that starts like a formula is stored as plain text.
