@@ -30,6 +30,16 @@
   #setBtn svg { width: 24px; height: 24px; }
   #homeBtn { background: rgba(255,255,255,.18); color: #fff; border: 0; border-radius: 99px; padding: 6px 12px; font-size: 13px; font-weight: 700; font-family: inherit; }
   .view { display: none; } .view.on { display: block; }
+  .badge { display: inline-block; min-width: 18px; margin-left: 6px; padding: 1px 6px; border-radius: 99px; background: var(--red); color: #fff; font-size: 11px; font-weight: 700; vertical-align: 1px; }
+  .badge[hidden] { display: none; }
+  .alertbox { cursor: pointer; }
+  .alertbox.hot { background: var(--warnbg); border-color: var(--warn); color: var(--warn); }
+  .alertbox .top { display: flex; align-items: baseline; gap: 10px; }
+  .alertbox .n { font-size: 36px; font-weight: 800; line-height: 1; }
+  .alertbox .t { font-size: 16px; font-weight: 700; }
+  .alertbox .sub { font-size: 13px; margin-top: 6px; }
+  .alertbox ul { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13.5px; }
+  .alertbox li { padding: 3px 0; }
 
   .hero { padding: 6px 2px 14px; }
   .hero h2 { margin: 0; font-size: 24px; } .hero p { margin: 4px 0 0; color: var(--mute); font-size: 14px; }
@@ -121,6 +131,7 @@
         <b>Labels</b><span>Print QR labels for a new batch</span>
       </a>
     </div>
+    <div class="card alertbox" id="homeAlerts" data-tab="alerts"></div>
     <div class="card">
       <div class="stat" style="margin-top:0">
         <div><b id="hBatches">0</b><span>BATCHES</span></div>
@@ -158,6 +169,14 @@
 
   <!-- Batches -->
   <section class="view" id="v-batches"></section>
+
+  <!-- Alerts: bags left on the shelf -->
+  <section class="view" id="v-alerts">
+    <div class="card alertbox" id="alertSummary" style="cursor:default"></div>
+    <div id="alertList"></div>
+    <button class="btn ghost small" id="alertRefresh">Check tracker again</button>
+    <div class="muted" id="alertRules" style="margin-top:12px"></div>
+  </section>
 
   <!-- Data -->
   <section class="view" id="v-data">
@@ -218,6 +237,7 @@
 
 <nav hidden>
   <button data-tab="scan">Scan</button>
+  <button data-tab="alerts">Alerts<span class="badge" id="alertBadge" hidden></span></button>
   <button data-tab="data">Data</button>
 </nav>
 
@@ -225,6 +245,6 @@
 
 <script src="vendor/jsQR.js"></script>
 <script src="defaults.js"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

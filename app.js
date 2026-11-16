@@ -6,7 +6,7 @@
 
   var $ = function (s) { return document.querySelector(s); };
   var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  var REASONS = ['Contam - green mould', 'Contam - bacterial', 'Contam - cobweb', 'Contam - other', 'Stall', 'Other'];
+  var REASONS = ['Contam - green mould', 'Contam - bacterial', 'Contam - cobweb', 'Contam - other', 'Stall', 'Finished - spent', 'Other'];
 
   // ---------- storage ----------
   function load(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
@@ -22,6 +22,13 @@
   // Google Sheets tracker (Apps Script web app). Built in so phones need no setup; change here if redeployed.
   var TRACKER_URL = 'https://script.google.com/macros/s/AKfycbwfLHzk_PuJ6jg2eHLCgG_A_QxPE2lH_K8tjVcDEoHnPRFIgH1Nd92xH8c3sKLU7cbc/exec';
   function persist() { save('mq_batches', batches); save('mq_events', events); }
+  // Alerts: every recent batch as the tracker knows it, kept so alerts still show with no signal.
+  // {at, batches: [{batch, species, inoc, days, spawn, bags}], bags: {batch: {bag: {harvests, fruiting, discard}}}}
+  var overview = load('mq_overview', null), overviewOld = false, overviewBusy = false;
+  // Days of slack before a bag is flagged. Per-species timings (flush window, left-over gap) are in defaults.js.
+  var ALERT = { fruitGap: 7,     // past the expected fruiting date and still not sent to fruiting
+                flushGap: 7,     // past the end of the flush window (or the last harvest) and still not discarded
+                windowDays: 180 };   // batches inoculated longer ago than this are ignored
 
   // ---------- helpers ----------
   function esc(s) {
@@ -193,12 +200,13 @@
   }
 
   // ---------- views ----------
-  var currentBag = null, prevView = 'home';
+  var currentBag = null, prevView = 'home', prevTab = 'scan';
   function show(view) {
     document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('on', v.id === 'v-' + view); });
     // home has no tab bar; a bag belongs to the Scan tab and a batch table to the Data tab
     if (view !== 'settings') prevView = view;
-    var tab = view === 'bag' ? 'scan' : view === 'batches' ? 'data' : view;
+    if (view === 'scan' || view === 'alerts' || view === 'data' || view === 'home') prevTab = view;
+    var tab = view === 'bag' ? (prevTab === 'alerts' ? 'alerts' : 'scan') : view === 'batches' ? 'data' : view;
     document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === tab); });
     $('nav').hidden = view === 'home' || view === 'settings';
     $('#setBtn').hidden = view === 'settings';
@@ -206,6 +214,7 @@
     if (view === 'scan') startCam(); else stopCam();
     if (view === 'home') renderHome();
     if (view === 'data') renderData();
+    if (view === 'alerts') { refreshAlerts(); if (!overview || Date.now() - overview.at > 10 * 60000) loadOverview(); }
     if (view === 'settings') renderSettings();
     $('main').scrollTop = 0;
   }
@@ -216,7 +225,7 @@
     var st = bagState(bag);
     var harvests = st.harvests, discard = st.discard, fruiting = st.fruiting;
     var age = daysSince(b.inoc);
-    var h = '<button class="back" data-act="scan">&lsaquo; Scan next bag</button>';
+    var h = prevTab === 'alerts' ? '<button class="back" data-tab="alerts">&lsaquo; Alerts</button>' : '<button class="back" data-act="scan">&lsaquo; Scan next bag</button>';
     if (b.status === 'unchecked') h += '<div class="note">Not checked with the tracker yet - entries are held on this phone and checked when there is internet.</div>';
     if (b.status === 'missing') h += '<div class="note red">Batch ' + esc(batchOf(bag)) + ' is not in the tracker. Entries stay on this phone and are not sent. Add it from the Labels page.</div>';
     h += '<div class="card"><div class="row"><p class="bagid">' + esc(bag) + '</p>' +
@@ -271,6 +280,7 @@
     $('#hFruiting').textContent = fruiting;
     $('#hYield').textContent = total >= 1000 ? (Math.round(total / 10) / 100) + ' kg' : grams(total);
     var d = new Date();
+    refreshAlerts();
     $('#homeLine').textContent = 'Substrate Tracker - ' + pad(d.getDate()) + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear();
     var recent = events.filter(function (e) { return !e.voided && e.type !== 'void'; }).slice(-5).reverse();
     $('#recent').innerHTML = recent.length ? recent.map(function (e) {
@@ -303,14 +313,143 @@
            b.status === 'missing' ? ' <span class="tag red">Not in tracker</span>' : '';
   }
   // bag ids 1..bags; labels print at least two digits, but use whatever was actually scanned
-  function bagsOf(id) {
-    var b = batches[id] || {}, out = [], w = String(Math.max(b.bags || 0, 10)).length;
-    for (var i = 1; i <= (b.bags || 0); i++) {
+  function bagsOf(id) { return bagIds(id, (batches[id] || {}).bags || 0); }
+  function bagIds(id, count) {
+    var out = [], w = String(Math.max(count, 10)).length, known = {};
+    Object.keys(remote[id] || {}).forEach(function (bag) { known[bagNo(bag)] = bag; });
+    events.forEach(function (e) { if (e.batch === id) known[bagNo(e.bag)] = e.bag; });
+    for (var i = 1; i <= count; i++) {
       var n = String(i); while (n.length < w) n = '0' + n;
-      var seen = events.filter(function (e) { return e.batch === id && bagNo(e.bag) === i; })[0];
-      out.push(seen ? seen.bag : id + '-' + n);
+      out.push(known[i] || id + '-' + n);
     }
     return out;
+  }
+
+  // ---------- alerts: bags left on the shelf ----------
+  var DAY = 86400000;
+  function midnight(t) { var d = /^\d{4}-\d{2}-\d{2}$/.test(t) ? new Date(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10)) : new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  function daysAgo(t) { return Math.round((midnight(Date.now()) - midnight(t)) / DAY); }
+  function overviewBatch(id) { return overview ? overview.batches.filter(function (b) { return b.batch === id; })[0] : null; }
+  // tracker batches first, then any batch that is only on this phone so far
+  function alertBatches() {
+    var list = [], have = {};
+    (overview ? overview.batches : []).forEach(function (b) { have[b.batch] = 1; list.push(b); });
+    Object.keys(batches).forEach(function (id) {
+      var b = batches[id];
+      if (!have[id] && b.status !== 'missing') list.push({ batch: id, species: b.species, inoc: b.inoc, days: b.days, spawn: b.spawn, bags: b.bags });
+    });
+    return list;
+  }
+  // One alert per bag that is overdue for its next step and not discarded:
+  //   wait - never sent to fruiting, expected fruiting date + ALERT.fruitGap has passed
+  //   left - sent to fruiting (or harvested) and still there after the flush window + ALERT.flushGap
+  //   rest - more than half of its batch is discarded and the species' left-over gap has passed since
+  function computeAlerts() {
+    var out = [];
+    alertBatches().forEach(function (info) {
+      if (!(info.bags > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(info.inoc || '')) return;
+      if (daysAgo(info.inoc) > ALERT.windowDays) return;
+      var rule = MQDefaults.rule(info.species), days = Number(info.days) || rule.days;
+      var ids = bagIds(info.batch, info.bags), states = ids.map(bagState);
+      var gone = states.filter(function (s) { return s.discard; }).map(function (s) { return midnight(s.discard.ts); }).sort(function (a, b) { return a - b; });
+      var need = Math.floor(info.bags / 2) + 1;
+      var mostGoneAt = gone.length >= need ? gone[need - 1] : null;   // day the batch became mostly discarded
+      ids.forEach(function (bag, i) {
+        var s = states[i]; if (s.discard) return;
+        var c = [];
+        if (s.fruiting) {
+          var f = daysAgo(s.fruiting.ts);
+          c.push({ kind: 'left', due: midnight(s.fruiting.ts) + (rule.flush + ALERT.flushGap) * DAY,
+                   why: f + ' days in fruiting, ' + (s.harvests.length ? s.harvests.length + ' harvest' + (s.harvests.length > 1 ? 's' : '') + ' logged' : 'no harvest logged') });
+        } else if (s.harvests.length) {
+          var last = Math.max.apply(null, s.harvests.map(function (h) { return midnight(h.ts); }));
+          c.push({ kind: 'left', due: last + ALERT.flushGap * DAY, why: 'Harvested ' + daysAgo(last) + ' days ago, not discarded' });
+        } else if (days > 0) {
+          var exp = midnight(info.inoc) + days * DAY;
+          c.push({ kind: 'wait', due: exp + ALERT.fruitGap * DAY, why: 'Not sent to fruiting, ' + daysAgo(exp) + ' days past the expected date' });
+        }
+        if (mostGoneAt != null) c.push({ kind: 'rest', due: mostGoneAt + rule.leftGap * DAY, why: 'Most of its batch was discarded ' + daysAgo(mostGoneAt) + ' days ago' });
+        c.sort(function (a, b) { return a.due - b.due; });
+        if (!c.length || midnight(Date.now()) < c[0].due) return;
+        out.push({ bag: bag, batch: info.batch, species: info.species || '', kind: c[0].kind, why: c[0].why, over: daysAgo(c[0].due) });
+      });
+    });
+    return out.sort(function (a, b) { return b.over - a.over || (a.bag < b.bag ? -1 : 1); });
+  }
+  function alertCounts(list) {
+    var n = { wait: 0, left: 0, rest: 0 };
+    list.forEach(function (a) { n[a.kind]++; });
+    var parts = [];
+    if (n.wait) parts.push(n.wait + ' not sent to fruiting');
+    if (n.left) parts.push(n.left + ' left after fruiting');
+    if (n.rest) parts.push(n.rest + ' left from a mostly discarded batch');
+    return parts.join(', ');
+  }
+  function alertBoxHtml(list, max) {
+    if (!list.length) return '<div class="top"><span class="n">0</span><span class="t">No bags waiting</span></div><div class="sub muted">Nothing is overdue for fruiting or removal.</div>';
+    return '<div class="top"><span class="n">' + list.length + '</span><span class="t">bag' + (list.length > 1 ? 's need' : ' needs') + ' attention</span></div>' +
+      '<div class="sub">' + esc(alertCounts(list)) + '</div>' +
+      (max ? '<ul>' + list.slice(0, max).map(function (a) { return '<li><b>' + esc(a.bag) + '</b> - ' + esc(a.why) + '</li>'; }).join('') +
+             (list.length > max ? '<li>and ' + (list.length - max) + ' more…</li>' : '') + '</ul>' : '');
+  }
+  function refreshAlerts() {
+    var list = computeAlerts();
+    var badge = $('#alertBadge'); badge.hidden = !list.length; badge.textContent = list.length;
+    var box = $('#homeAlerts'); box.classList.toggle('hot', list.length > 0); box.innerHTML = alertBoxHtml(list, 3);
+    if (!$('#v-alerts').classList.contains('on')) return list;
+    var sum = $('#alertSummary'); sum.classList.toggle('hot', list.length > 0); sum.innerHTML = alertBoxHtml(list, 0);
+    var groups = {}, order = [];
+    list.forEach(function (a) { if (!groups[a.batch]) { groups[a.batch] = []; order.push(a.batch); } groups[a.batch].push(a); });
+    $('#alertList').innerHTML = order.map(function (id) {
+      var g = groups[id];
+      return '<div class="card"><div class="row"><h2 style="margin:0">' + esc(id) + '</h2><span class="muted fit">' + esc(g[0].species) + '</span></div><ul class="list">' +
+        g.map(function (a) {
+          return '<li data-abag="' + esc(a.bag) + '"><div class="grow"><b>Bag ' + pad(bagNo(a.bag)) + '</b><div class="muted">' + esc(a.why) + '</div></div>' +
+                 '<span class="tag ' + (a.kind === 'wait' ? 'warn' : 'red') + '">' + (a.kind === 'wait' ? 'To fruiting' : 'Remove') + '</span></li>';
+        }).join('') + '</ul></div>';
+    }).join('');
+    $('#alertRules').innerHTML = (overviewOld ? '<div class="note red">The tracker script is an older version, so only batches on this phone are checked. Redeploy the script to cover every batch.</div>' : '') +
+      (overview ? 'Tracker read ' + esc(agoText(overview.at)) + '.' : 'Tracker not read yet - showing only batches on this phone.') +
+      ' A bag is listed when it is ' + ALERT.fruitGap + ' days past its expected fruiting date and not sent to fruiting, when it is still there ' +
+      ALERT.flushGap + ' days after its flush window (14 days unless changed in Settings), or when most of its batch is discarded and the species gap has passed. ' +
+      'Open a bag and discard it (for example as "Finished - spent") to clear it.';
+    return list;
+  }
+  function agoText(t) {
+    var m = Math.round((Date.now() - t) / 60000);
+    return m < 2 ? 'just now' : m < 90 ? m + ' minutes ago' : m < 2880 ? Math.round(m / 60) + ' hours ago' : Math.round(m / 1440) + ' days ago';
+  }
+  // what the tracker knows about each bag feeds bagState(), same as a single-batch lookup
+  function applyOverview() {
+    if (!overview) return;
+    overview.batches.forEach(function (b) { remote[b.batch] = overview.bags[b.batch] || {}; });
+  }
+  // GET ?overview=1 -> {ok, batches: [...], bags: {...}}
+  function loadOverview(loud) {
+    if (overviewBusy) return;
+    if (!navigator.onLine) { if (loud) toast('No internet - showing the last tracker read'); return; }
+    overviewBusy = true;
+    fetch(TRACKER_URL + '?overview=1', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        overviewBusy = false;
+        if (!j || !j.ok || !j.batches) { overviewOld = true; refreshAlerts(); if (loud) toast('Tracker script needs updating'); return; }
+        overviewOld = false;
+        overview = { at: Date.now(), batches: j.batches, bags: j.bags || {} };
+        save('mq_overview', overview); applyOverview(); refreshAlerts();
+        if (loud) toast('Tracker read');
+      })
+      .catch(function () { overviewBusy = false; if (loud) toast('Could not reach the tracker'); });
+  }
+  // An alert can be for a batch that is no longer on this phone: bring it back from the tracker's details.
+  function openAlertBag(bag) {
+    var id = batchOf(bag), info = overviewBatch(id);
+    if (!batches[id]) {
+      if (!info) return;
+      batches[id] = { species: info.species || '', inoc: info.inoc || '', days: info.days || 0, spawn: info.spawn || '', bags: info.bags || 0, status: 'ok' };
+    }
+    batches[id].seenAt = Date.now(); persist();
+    showBag(bag);
   }
   function showBatch(id) {
     var b = batches[id]; if (!b) return;
@@ -356,6 +495,7 @@
     });
     gone.forEach(removeBatch);
     persist();
+    if (gone.length) { applyOverview(); loadOverview(); }
     if (gone.length && $('#v-home').classList.contains('on')) renderHome();
   }
 
@@ -376,6 +516,8 @@
       return '<h3>' + esc(sp.name) + '</h3><div class="grid" data-sp="' + i + '">' +
         '<label>Days to fruiting<input type="number" min="0" data-k="days" value="' + sp.days + '"></label>' +
         '<label>Substrate weight (g)<input type="number" min="0" step="50" data-k="weight" value="' + sp.weight + '"></label>' +
+        '<label>Flush window (days)<input type="number" min="1" data-k="flush" value="' + (sp.flush || 14) + '"></label>' +
+        '<label>Alert gap, batch mostly discarded (days)<input type="number" min="1" data-k="leftGap" value="' + (sp.leftGap || 10) + '"></label>' +
         '<label>Pellets<select data-k="pellets">' + opts(MQDefaults.PELLETS, sp.pellets) + '</select></label>' +
         '<label>Nutrition<select data-k="nutrition">' + opts(MQDefaults.NUTRITION, sp.nutrition, ['Wheat Bran', 'Soy Hull', 'None']) + '</select></label>' +
         '<label>2% gypsum<select data-k="gypsum">' + opts(['yes', 'no'], sp.gypsum, ['Yes', 'No']) + '</select></label></div>';
@@ -390,14 +532,14 @@
       var sp = d.species[+g.dataset.sp];
       g.querySelectorAll('[data-k]').forEach(function (f) {
         var k = f.dataset.k;
-        sp[k] = (k === 'days' || k === 'weight') ? Math.max(0, Math.round(Number(f.value) || 0)) : f.value;
+        sp[k] = (k === 'days' || k === 'weight' || k === 'flush' || k === 'leftGap') ? Math.max(0, Math.round(Number(f.value) || 0)) : f.value;
       });
     });
     document.querySelectorAll('#spDefaults [data-pct] [data-k]').forEach(function (f) {
       d.nutritionPct[f.dataset.k] = Math.max(1, Math.min(50, Math.round(Number(f.value) || 1)));
     });
     MQDefaults.save(d);
-    toast('Defaults saved');
+    toast('Defaults saved'); refreshAlerts();
   }
   $('#spDefaults').addEventListener('change', saveDefaults);
   $('#resetDefaults').addEventListener('click', function () {
@@ -421,7 +563,7 @@
   }
 
   document.addEventListener('click', function (ev) {
-    var t = ev.target.closest('[data-act],[data-tab],[data-reason],[data-batch],[data-bag]');
+    var t = ev.target.closest('[data-act],[data-tab],[data-reason],[data-batch],[data-bag],[data-abag]');
     if (!t) return;
     if (t.dataset.tab) return show(t.dataset.tab);
     if (t.dataset.reason) {
@@ -429,6 +571,7 @@
       $('[data-act=saveDiscard]').disabled = false;
       return;
     }
+    if (t.dataset.abag) return openAlertBag(t.dataset.abag);
     if (t.dataset.batch) return showBatch(t.dataset.batch);
     if (t.dataset.bag) return showBag(t.dataset.bag);
 
@@ -439,7 +582,7 @@
     if (act === 'saveFruiting') {
       addEvent({ bag: currentBag, type: 'fruiting' });
       toast(currentBag + ' sent to fruiting');
-      return show('scan');
+      return show(prevTab === 'alerts' ? 'alerts' : 'scan');
     }
     if (act === 'settings') return show('settings');
     if (act === 'back') return prevView === 'bag' && currentBag ? showBag(currentBag) : show(prevView);
@@ -457,14 +600,14 @@
       var flush = bagState(currentBag).harvests.length + 1;
       addEvent({ bag: currentBag, type: 'harvest', grams: Math.round(g * 10) / 10, flush: flush });
       toast('Saved ' + grams(g) + ' - ' + currentBag + ' flush ' + flush);
-      return show('scan');
+      return show(prevTab === 'alerts' ? 'alerts' : 'scan');
     }
     if (act === 'saveDiscard') {
       var r = $('#reasons button.on'); if (!r) return;
       if (!confirm('Discard ' + currentBag + ' as "' + r.dataset.reason + '"?')) return;
       addEvent({ bag: currentBag, type: 'discard', reason: r.dataset.reason, note: $('#note').value.trim() });
       toast(currentBag + ' discarded');
-      return show('scan');
+      return show(prevTab === 'alerts' ? 'alerts' : 'scan');
     }
     if (act === 'void') {
       var e = events.filter(function (x) { return x.id === t.dataset.id; })[0]; if (!e) return;
@@ -485,6 +628,7 @@
   $('#device').addEventListener('change', function () { sync(); });
   $('#removeHours').addEventListener('change', function () { cfg.removeHours = Number(this.value) || 0; save('mq_cfg', cfg); autoRemove(); });
   $('#theme').addEventListener('change', function () { cfg.theme = this.value; save('mq_cfg', cfg); applyTheme(); });
+  $('#alertRefresh').addEventListener('click', function () { loadOverview(true); });
   $('#syncNow').addEventListener('click', function () {
     if (!cfg.device) { toast('Enter a phone name first'); $('#device').focus(); return; }
     sync(true);
@@ -557,7 +701,7 @@
       })
       .catch(function () { syncing = false; updateSyncUi(); if (loud) toast('Sync failed - will retry'); });
   }
-  window.addEventListener('online', function () { checkBatches(); sync(); });
+  window.addEventListener('online', function () { checkBatches(); sync(); loadOverview(); });
 
   // ---------- camera ----------
   var stream = null, raf = 0, detector = null, lastText = '', lastAt = 0;
@@ -631,8 +775,10 @@
   // ---------- boot ----------
   // used for testing
   window.MycoQR = { openCode: openCode, parseCode: parseCode, autoRemove: autoRemove, checkBatches: checkBatches, alertMissing: alertMissing,
-                    state: function () { return { batches: batches, events: events, cfg: cfg, remote: remote }; } };
+                    computeAlerts: computeAlerts, loadOverview: loadOverview,
+                    state: function () { return { batches: batches, events: events, cfg: cfg, remote: remote, overview: overview }; } };
   applyTheme();
+  applyOverview();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(function () {});
   updateSyncUi();
   autoRemove();
@@ -640,4 +786,5 @@
   // check batches scanned offline, then tell the user about any the tracker does not know
   checkBatches(function () { setTimeout(alertMissing, 300); });
   sync();
+  loadOverview();
 })();

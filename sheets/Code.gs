@@ -122,8 +122,10 @@ function firstFreeRow(sh, col) {
 }
 
 // GET ?batch=ID -> is the batch registered, and what has been logged for its bags so far.
+// GET ?overview=1 -> every recent batch with what has been logged per bag (the app's Alerts).
 function doGet(e) {
   try {
+    if (e.parameter && e.parameter.overview) return reply(overview());
     var id = String((e.parameter && e.parameter.batch) || '').toUpperCase().trim();
     if (!id) return reply({ ok: false, error: 'batch missing' });
     var batch = readBatch(batchSheet(), id);
@@ -133,29 +135,67 @@ function doGet(e) {
     }
     if (!batch) return reply({ ok: true, found: false });
 
-    var bags = {};
-    var es = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TAB);
-    if (es && es.getLastRow() > 1) {
-      var rows = es.getRange(1, 1, es.getLastRow(), es.getLastColumn()).getValues();
-      var h = rows[0].map(String), c = {};
-      ['entry_id', 'timestamp', 'batch', 'bag', 'type', 'flush', 'grams', 'reason', 'note'].forEach(function (k) { c[k] = h.indexOf(k); });
-      for (var i = 1; i < rows.length; i++) {
-        var x = rows[i];
-        if (String(x[c.batch]).toUpperCase() !== id) continue;
-        var bag = String(x[c.bag]).toUpperCase();
-        var ts = x[c.timestamp] instanceof Date ? x[c.timestamp].toISOString() : String(x[c.timestamp]);
-        var b = bags[bag] || (bags[bag] = { harvests: [], fruiting: null, discard: null });
-        var type = String(x[c.type]);
-        if (type === 'harvest') b.harvests.push({ id: String(x[c.entry_id]), flush: Number(x[c.flush]) || 0, grams: Number(x[c.grams]) || 0, ts: ts });
-        else if (type === 'fruiting') b.fruiting = { id: String(x[c.entry_id]), ts: ts };
-        else if (type === 'discard') b.discard = { id: String(x[c.entry_id]), reason: String(x[c.reason]), note: String(x[c.note]), ts: ts };
-      }
-      Object.keys(bags).forEach(function (k) { bags[k].harvests.sort(function (a, b) { return a.flush - b.flush; }); });
-    }
-    return reply({ ok: true, found: true, batch: batch, bags: bags });
+    return reply({ ok: true, found: true, batch: batch, bags: readEntries(id)[id] || {} });
   } catch (err) {
     return reply({ ok: false, error: String(err) });
   }
+}
+
+// Entries tab as {batch: {bag: {harvests: [], fruiting, discard}}}; one batch only when an id is given.
+function readEntries(id) {
+  var all = {};
+  var es = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TAB);
+  if (!es || es.getLastRow() < 2) return all;
+  var rows = es.getRange(1, 1, es.getLastRow(), es.getLastColumn()).getValues();
+  var h = rows[0].map(String), c = {};
+  ['entry_id', 'timestamp', 'batch', 'bag', 'type', 'flush', 'grams', 'reason', 'note'].forEach(function (k) { c[k] = h.indexOf(k); });
+  for (var i = 1; i < rows.length; i++) {
+    var x = rows[i], bid = String(x[c.batch]).toUpperCase();
+    if (!bid || (id && bid !== id)) continue;
+    var bags = all[bid] || (all[bid] = {});
+    var bag = String(x[c.bag]).toUpperCase();
+    var ts = x[c.timestamp] instanceof Date ? x[c.timestamp].toISOString() : String(x[c.timestamp]);
+    var b = bags[bag] || (bags[bag] = { harvests: [], fruiting: null, discard: null });
+    var type = String(x[c.type]);
+    if (type === 'harvest') b.harvests.push({ id: String(x[c.entry_id]), flush: Number(x[c.flush]) || 0, grams: Number(x[c.grams]) || 0, ts: ts });
+    else if (type === 'fruiting') b.fruiting = { id: String(x[c.entry_id]), ts: ts };
+    else if (type === 'discard') b.discard = { id: String(x[c.entry_id]), reason: String(x[c.reason]), note: String(x[c.note]), ts: ts };
+  }
+  Object.keys(all).forEach(function (k) {
+    Object.keys(all[k]).forEach(function (g) { all[k][g].harvests.sort(function (a, b) { return a.flush - b.flush; }); });
+  });
+  return all;
+}
+
+// Every batch inoculated in the last OVERVIEW_DAYS days (Grow Room first, then the old Batches tab)
+// with its bags' entries. Read-only. A batch # that appears on several rows is taken from its first row.
+var OVERVIEW_DAYS = 180;
+function overview() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), list = [], seen = {};
+  var oldest = new Date().getTime() - OVERVIEW_DAYS * 86400000;
+  [ss.getSheetByName(BATCH_TAB), ss.getSheetByName(OLD_BATCH_TAB)].forEach(function (sh) {
+    if (!sh || sh.getLastRow() < 2) return;
+    var col = batchColumns(sh);
+    if (!col.batch || !col.inoc) return;
+    var rows = sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues();
+    rows.forEach(function (r) {
+      function cell(k) { return col[k] ? r[col[k] - 1] : ''; }
+      var id = String(cell('batch')).toUpperCase().trim();
+      if (!/^[A-Z0-9][A-Z0-9-]*$/.test(id) || seen[id]) return;
+      var inoc = cell('inoc'), exp = cell('expected'), days = Number(cell('days')) || 0;
+      var iso = isoText(inoc);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return;                       // no usable inoculation date
+      var when = inoc instanceof Date ? inoc.getTime() : new Date(iso).getTime();
+      if (when < oldest) return;
+      if (!days && inoc instanceof Date && exp instanceof Date) days = Math.round((exp - inoc) / 86400000);
+      seen[id] = 1;
+      list.push({ batch: id, species: String(cell('species')).trim(), inoc: iso, days: days,
+                  spawn: String(cell('spawn')), bags: Number(cell('bags')) || 0 });
+    });
+  });
+  var entries = readEntries(), bags = {};
+  list.forEach(function (b) { if (entries[b.batch]) bags[b.batch] = entries[b.batch]; });
+  return { ok: true, batches: list, bags: bags };
 }
 
 function batchSheet() {
