@@ -149,6 +149,7 @@
     current = null; updateAddBtn();
 
     if (!/^[A-Z0-9][A-Z0-9-]*$/.test(batch)) { msg.textContent = 'Batch # may only use letters, digits and dashes.'; return; }
+    if (/^(LC|SP|AG)-/.test(batch)) { msg.textContent = 'Batch # cannot start with LC, SP or AG - those mark liquid culture, spawn and agar. Use another species code.'; return; }
     if (!v.inoc) { msg.textContent = 'Pick an inoculation date.'; return; }
     var pct = Math.max(1, Math.min(50, parseInt(v.nutriPct, 10) || 15));
     document.getElementById('nutriPctOut').textContent = pct;
@@ -242,7 +243,8 @@
     // any other species: initials of the first two words, or the first two letters of a single word
     var words = name.split('(')[0].replace(/[^A-Za-z\s]/g, '').trim().split(/\s+/).filter(Boolean);
     if (!words.length) return '';
-    return (words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 2)).toUpperCase();
+    var c = (words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 2)).toUpperCase();
+    return /^(LC|SP|AG)$/.test(c) ? c[0] + 'X' : c;   // reserved for liquid culture, spawn and agar ids
   }
   // Species defaults (days to fruiting at 24 C, recipe, substrate weight) come from defaults.js and
   // can be changed in the app: Settings > Species defaults. Other species keep whatever is typed.

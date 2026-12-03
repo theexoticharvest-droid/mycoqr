@@ -7,8 +7,9 @@
  *      Update: Deploy > Manage deployments > pencil > Version: New version > Deploy (keeps the URL).
  *
  * Anyone holding the URL can add rows.
- * Tabs: "Grow Room" (one row per batch, added from the label page) and "Entries" (one row per
- * harvest / fruiting / discard sent from a phone). Deleted entries are removed again by their id.
+ * Tabs: "Grow Room" (one row per batch, added from the label page), "LC" and "Spawn Run" (one row per
+ * liquid-culture / grain-spawn batch, added from the app) and "Entries" (one row per harvest / fruiting /
+ * discard / LC or spawn progress sent from a phone). Deleted entries are removed again by their id.
  */
 var TAB = 'Entries';
 var BATCH_TAB = 'Grow Room';   // the tab batches are written to (one row per batch)
@@ -19,12 +20,21 @@ function doPost(e) {
   try {
     var data = JSON.parse(e.postData.contents);
     if (data.app !== 'mycoqr') return reply({ ok: false, error: 'bad request' });
-    if (data.action === 'addBatch') return reply(addBatch(data.batch || {}));
+    if (data.action === 'addBatch') {
+      var kind = data.batch && CULTURES[data.batch.kind] ? data.batch.kind : '';
+      return reply(kind ? addCulture(kind, data.batch) : addBatch(data.batch || {}));
+    }
     if (!data.entries) return reply({ ok: false, error: 'bad request' });
 
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var sh = ss.getSheetByName(TAB) || ss.insertSheet(TAB);
     if (sh.getLastRow() === 0) sh.appendRow(data.columns);
+    else {   // newer app versions append columns at the end; add their headers so rows line up
+      var have = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+      if (data.columns.length > have.length) {
+        sh.getRange(1, have.length + 1, 1, data.columns.length - have.length).setValues([data.columns.slice(have.length)]);
+      }
+    }
 
     var ids = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(function (r) { return String(r[0]); }) : [];
 
@@ -69,14 +79,15 @@ var OLD_BATCH_TAB = 'Batches';
 function norm(h) { return String(h).toLowerCase().replace(/[^a-z0-9]/g, ''); }
 
 // Column number (1-based) of each field found in the tab's header row; 0 when the tab has no such column.
-function batchColumns(sh) {
+function batchColumns(sh, fields) {
+  fields = fields || BATCH_FIELDS;
   if (sh.getLastRow() === 0) {   // brand-new empty tab: write a header row
-    var heads0 = BATCH_FIELDS.filter(function (f) { return f[1]; }).map(function (f) { return f[1]; });
+    var heads0 = fields.filter(function (f) { return f[1]; }).map(function (f) { return f[1]; });
     sh.getRange(1, 1, 1, heads0.length).setValues([heads0]);
   }
   var heads = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(norm);
   var col = {};
-  BATCH_FIELDS.forEach(function (f) {
+  fields.forEach(function (f) {
     var at = -1;
     for (var i = 0; i < f[2].length && at < 0; i++) at = heads.indexOf(f[2][i]);
     col[f[0]] = at + 1;
@@ -95,6 +106,7 @@ function dateOf(iso, plusDays) {
 function addBatch(b) {
   var id = String(b.batch || '').toUpperCase().trim();
   if (!/^[A-Z0-9][A-Z0-9-]*$/.test(id)) return { ok: false, error: 'bad batch id' };
+  if (/^(LC|SP|AG)-/.test(id)) return { ok: false, error: 'LC, SP and AG ids belong to cultures, not the Grow Room' };
   var sh = batchSheet(), col = batchColumns(sh);
   if (!col.batch) return { ok: false, error: 'no Batch # column in ' + BATCH_TAB };
   var val = {
@@ -123,11 +135,19 @@ function firstFreeRow(sh, col) {
 
 // GET ?batch=ID -> is the batch registered, and what has been logged for its bags so far.
 // GET ?overview=1 -> every recent batch with what has been logged per bag (the app's Alerts).
+// GET ?lc=1 / ?spawn=1 -> every LC / spawn batch with each unit's log.
 function doGet(e) {
   try {
     if (e.parameter && e.parameter.overview) return reply(overview());
+    if (e.parameter && e.parameter.lc) return reply(cultureList('LC'));
+    if (e.parameter && e.parameter.spawn) return reply(cultureList('SP'));
     var id = String((e.parameter && e.parameter.batch) || '').toUpperCase().trim();
     if (!id) return reply({ ok: false, error: 'batch missing' });
+    var kind = cultureKind(id);
+    if (kind) {
+      var c = readCulture(kind, id);
+      return reply(c ? { ok: true, found: true, batch: c, bags: readEntries(id)[id] || {} } : { ok: true, found: false });
+    }
     var batch = readBatch(batchSheet(), id);
     if (!batch) {   // batches added before the move to Grow Room
       var old = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(OLD_BATCH_TAB);
@@ -148,21 +168,29 @@ function readEntries(id) {
   if (!es || es.getLastRow() < 2) return all;
   var rows = es.getRange(1, 1, es.getLastRow(), es.getLastColumn()).getValues();
   var h = rows[0].map(String), c = {};
-  ['entry_id', 'timestamp', 'batch', 'bag', 'type', 'flush', 'grams', 'reason', 'note'].forEach(function (k) { c[k] = h.indexOf(k); });
+  ['entry_id', 'timestamp', 'batch', 'bag', 'type', 'flush', 'grams', 'reason', 'note', 'child', 'ml'].forEach(function (k) { c[k] = h.indexOf(k); });
+  function get(x, k) { return c[k] >= 0 ? x[c[k]] : ''; }
   for (var i = 1; i < rows.length; i++) {
     var x = rows[i], bid = String(x[c.batch]).toUpperCase();
     if (!bid || (id && bid !== id)) continue;
     var bags = all[bid] || (all[bid] = {});
     var bag = String(x[c.bag]).toUpperCase();
     var ts = x[c.timestamp] instanceof Date ? x[c.timestamp].toISOString() : String(x[c.timestamp]);
-    var b = bags[bag] || (bags[bag] = { harvests: [], fruiting: null, discard: null });
+    var b = bags[bag] || (bags[bag] = { harvests: [], fruiting: null, discard: null, log: [] });
     var type = String(x[c.type]);
+    if (cultureKind(bid)) {   // liquid culture / spawn: every entry, oldest first
+      b.log.push({ id: String(x[c.entry_id]), ts: ts, type: type, reason: String(get(x, 'reason')), note: String(get(x, 'note')),
+                   child: String(get(x, 'child')), ml: Number(get(x, 'ml')) || 0, grams: Number(get(x, 'grams')) || 0 });
+    }
     if (type === 'harvest') b.harvests.push({ id: String(x[c.entry_id]), flush: Number(x[c.flush]) || 0, grams: Number(x[c.grams]) || 0, ts: ts });
     else if (type === 'fruiting') b.fruiting = { id: String(x[c.entry_id]), ts: ts };
     else if (type === 'discard') b.discard = { id: String(x[c.entry_id]), reason: String(x[c.reason]), note: String(x[c.note]), ts: ts };
   }
   Object.keys(all).forEach(function (k) {
-    Object.keys(all[k]).forEach(function (g) { all[k][g].harvests.sort(function (a, b) { return a.flush - b.flush; }); });
+    Object.keys(all[k]).forEach(function (g) {
+      all[k][g].harvests.sort(function (a, b) { return a.flush - b.flush; });
+      all[k][g].log.sort(function (a, b) { return a.ts < b.ts ? -1 : 1; });
+    });
   });
   return all;
 }
@@ -193,6 +221,101 @@ function overview() {
                   spawn: String(cell('spawn')), bags: Number(cell('bags')) || 0 });
     });
   });
+  var entries = readEntries(), bags = {};
+  list.forEach(function (b) { if (entries[b.batch]) bags[b.batch] = entries[b.batch]; });
+  return { ok: true, batches: list, bags: bags };
+}
+
+// ---------- Cultures: liquid culture (LC) and spawn run (SP) ----------
+// One row per batch in the "LC" / "Spawn Run" tab. Like Grow Room: columns found by header text, only these
+// filled, nothing else touched; a brand-new tab gets the header row below. "Parent" is the LC jar or spawn bag
+// (or free text such as a supplier) the batch was made from - the app links them up as the lineage.
+var LC_TAB = 'LC', SP_TAB = 'Spawn Run';
+var LC_FIELDS = [   // header order for a new tab follows the spec: Species, Batch #, Start Date, ...
+  ['species', 'Species', ['species', 'speciesvariety', 'variety', 'strain']],
+  ['batch', 'Batch #', ['batch', 'batchid', 'batchno', 'lc', 'lcid', 'lcno', 'id']],
+  ['inoc', 'Start Date', ['startdate', 'inoculationdate', 'inoculated', 'inoculation', 'date', 'started']],
+  ['expected', 'Expected Ready Date', ['expectedreadydate', 'readydate', 'expectedready']],
+  ['bags', 'Units', ['units', 'jars', 'jarcount', 'containers', 'noofjars']],
+  ['spawn', 'Parent', ['parent', 'source', 'culturesource', 'from']],
+  ['gen', 'Generation', ['generation', 'gen']],
+  ['recipe', 'Medium', ['medium', 'recipe', 'media', 'lcrecipe']],
+  ['volume', 'Volume per Unit (ml)', ['volumeperunitml', 'volumeperjarml', 'volumeml', 'volume', 'mlperjar']],
+  ['notes', 'Notes', ['notes', 'note']]
+];
+var SP_FIELDS = [
+  ['species', 'Species', ['species', 'speciesvariety', 'variety', 'strain']],
+  ['batch', 'Batch #', ['batch', 'batchid', 'batchno', 'spawnid', 'spawnno', 'spid', 'spno', 'id']],
+  ['inoc', 'Inoculation Date', ['inoculationdate', 'inoculated', 'inoculation', 'startdate', 'date', 'started']],
+  ['expected', 'Expected Ready Date', ['expectedreadydate', 'readydate', 'expectedready', 'expectedcolonised', 'expectedcolonized']],
+  ['bags', 'Bags', ['bags', 'units', 'bagcount', 'noofbags', 'numberofbags', 'jars']],
+  ['spawn', 'Parent', ['parent', 'source', 'from', 'parentlc', 'lcjar', 'lc', 'spawnsource']],
+  ['gen', 'Generation', ['generation', 'gen']],
+  ['recipe', 'Grain', ['grain', 'graintype', 'medium', 'recipe']],
+  ['weight', 'Grain per Bag (g)', ['grainperbagg', 'grainperbag', 'grainweightperbagg', 'grainweightperbag', 'grainweightg', 'grainweight', 'weightperbagg', 'weightg', 'weight']],
+  ['notes', 'Notes', ['notes', 'note']]
+];
+var CULTURES = { LC: { tab: LC_TAB, fields: LC_FIELDS }, SP: { tab: SP_TAB, fields: SP_FIELDS } };
+// 'LC' / 'SP' for a culture id (LC-KO-26-L01, SP-LM-26-S01-03), '' for a substrate batch
+function cultureKind(id) { var m = /^(LC|SP)-/.exec(String(id || '').toUpperCase()); return m ? m[1] : ''; }
+function cultureSheet(kind) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  return ss.getSheetByName(CULTURES[kind].tab) || ss.insertSheet(CULTURES[kind].tab);
+}
+function addCulture(kind, b) {
+  var C = CULTURES[kind], id = String(b.batch || '').toUpperCase().trim();
+  if (!new RegExp('^' + kind + '-[A-Z0-9-]+$').test(id)) return { ok: false, error: 'bad ' + kind + ' id' };
+  var sh = cultureSheet(kind), col = batchColumns(sh, C.fields);
+  if (!col.batch) return { ok: false, error: 'no Batch # column in ' + C.tab };
+  var val = {
+    batch: id, species: safe(String(b.species || '').split('(')[0].trim()), inoc: dateOf(b.inoc),
+    expected: dateOf(b.inoc, Number(b.days) || 0), recipe: safe(b.recipe || ''), volume: Number(b.volume) || '',
+    weight: Number(b.weight) || '', bags: Number(b.bags) || '', spawn: safe(b.spawn || ''), gen: safe(b.gen || ''),
+    notes: safe(b.notes || '')
+  };
+  var at = findBatch(sh, id, col.batch), existed = at > 0;
+  if (!existed) at = firstFreeRow(sh, col);
+  Object.keys(val).forEach(function (k) {
+    if (!col[k]) return;
+    if (k === 'notes' && existed && !val.notes) return;   // never blank a note typed in the sheet
+    sh.getRange(at, col[k]).setValue(val[k]);
+  });
+  return { ok: true, existed: existed, tab: C.tab, row: at };
+}
+function cultureRow(kind, col, r, id) {
+  function cell(k) { return col[k] ? r[col[k] - 1] : ''; }
+  var inoc = cell('inoc'), exp = cell('expected'), days = 0;
+  if (inoc instanceof Date && exp instanceof Date) days = Math.round((exp - inoc) / 86400000);
+  return { batch: id, kind: kind, species: String(cell('species')).trim(), inoc: isoText(inoc), days: days,
+           recipe: String(cell('recipe') || ''), volume: Number(cell('volume')) || 0, weight: Number(cell('weight')) || 0,
+           bags: Number(cell('bags')) || 0, spawn: String(cell('spawn') || ''), gen: String(cell('gen') || ''),
+           notes: String(cell('notes') || '') };
+}
+function readCulture(kind, id) {
+  var C = CULTURES[kind], sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(C.tab);
+  if (!sh || sh.getLastRow() < 2) return null;
+  var col = batchColumns(sh, C.fields);
+  if (!col.batch) return null;
+  var at = findBatch(sh, id, col.batch);
+  if (at < 0) return null;
+  return cultureRow(kind, col, sh.getRange(at, 1, 1, sh.getLastColumn()).getValues()[0], id);
+}
+// GET ?lc=1 / ?spawn=1 -> every batch of that kind (newest first) with each unit's log. Read-only.
+function cultureList(kind) {
+  var C = CULTURES[kind], sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(C.tab), list = [], seen = {};
+  var re = new RegExp('^' + kind + '-[A-Z0-9-]+$');
+  if (sh && sh.getLastRow() >= 2) {
+    var col = batchColumns(sh, C.fields);
+    if (col.batch) {
+      sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues().forEach(function (r) {
+        var id = String(r[col.batch - 1]).toUpperCase().trim();
+        if (!re.test(id) || seen[id]) return;
+        seen[id] = 1;
+        list.push(cultureRow(kind, col, r, id));
+      });
+    }
+  }
+  list.sort(function (a, b) { return a.inoc < b.inoc ? 1 : a.inoc > b.inoc ? -1 : 0; });
   var entries = readEntries(), bags = {};
   list.forEach(function (b) { if (entries[b.batch]) bags[b.batch] = entries[b.batch]; });
   return { ok: true, batches: list, bags: bags };
