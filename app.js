@@ -229,7 +229,6 @@
     var cultView = /^cult/.test(view) || (view === 'unit' && unitFrom === 'list');
     $('nav').hidden = view === 'home' || view === 'settings' || cultView;
     $('#setBtn').hidden = view === 'settings';
-    $('#homeBtn').hidden = view === 'home';
     if (view === 'scan') startCam(); else stopCam();
     if (view === 'home') renderHome();
     if (view === 'data') renderData();
@@ -649,7 +648,7 @@
   // in the sheet) is the jar or bag it was made from; that links the stages into a lineage.
   var LC_STAGES = ['No growth yet', 'First growth', 'Half colonised', 'Fully colonised', 'Tested clean', 'In fridge'];
   var LC_DISCARD = ['Contam - bacterial (cloudy)', 'Contam - mould', 'No growth (dead)', 'Used up', 'Other'];
-  var LC_BASES = [['Honey', 4], ['Light Malt Extract (LME)', 4], ['Dextrose', 2], ['Karo syrup', 4], ['Potato Dextrose (PDB)', 2.4], ['Other', 0]];
+  var LC_BASES = [['Honey', 4], ['Light Malt Extract (LME)', 4], ['Dry Malt Extract (DME)', 2], ['Dextrose', 2], ['Karo syrup', 4], ['Potato Dextrose (PDB)', 2.4], ['Other', 0]];
   var LC_ADDS = [['None', 0], ['Yeast extract', 0.1], ['Nutritional yeast', 0.1], ['Peptone', 0.1]];
   var LC_READY_DAYS = 10;   // start date to "ready", used for the expected date; editable on the form
   var SP_STAGES = ['No growth yet', 'First growth', 'Shaken', 'Half colonised', 'Fully colonised', 'In fridge'];
@@ -953,7 +952,9 @@
       chips('bulk', K.stages) + '<input type="text" id="bulkNote" placeholder="Note (optional)">' +
       '<button class="btn" data-act="cultBulk" data-need="bulk" disabled>Save for all active ' + K.unit + 's</button></div>' +
       '<a class="btn ghost small" style="text-align:center;text-decoration:none" target="_blank" href="' + esc(print) + '">Print ' + K.unit + ' labels</a>' +
-      '<div style="height:12px"></div>' + lineageHtml(id, null);
+      '<div style="height:12px"></div>' + lineageHtml(id, null) +
+      '<button class="btn red small" data-act="cultDelete">Delete this batch</button>' +
+      '<div class="muted" style="margin-top:6px;text-align:center">For a batch added by mistake: removes it from the ' + K.tab + ' tab with all its ' + K.unit + ' entries.</div>';
     $('#v-cultbatch').innerHTML = h;
     show('cultbatch');
     if (navigator.onLine && batches[id] && batches[id].status === 'ok' && !(cult[k] && cult[k].bags)) loadCult(k);
@@ -1221,6 +1222,42 @@
     }).catch(function () { cultSaving = false; toast('Could not reach the tracker - not saved'); });
   }
 
+  // Delete an LC / spawn batch added by mistake: its row in the LC / Spawn Run tab and every entry for its jars / bags.
+  // Refused while another LC / spawn batch was made from it, so no lineage is left pointing at nothing.
+  function deleteCult(id) {
+    var k = kindOf(id), K = KINDS[k]; if (!k || cultSaving) return;
+    var kids = childLinks(id).map(function (c) { return c.id; });
+    var cultKids = kids.filter(function (c) { return kindOf(c); }), subs = kids.filter(function (c) { return !kindOf(c); });
+    if (cultKids.length) { alert('Delete ' + cultKids.join(', ') + ' first.\n\n' + (cultKids.length === 1 ? 'It was' : 'They were') + ' made from ' + id + '.'); return; }
+    var n = unitIds(id).reduce(function (s, u) { return s + unitLog(u).length; }, 0);
+    var local = !!batches[id] && batches[id].status === 'missing';   // the tracker never had it: only this phone does
+    if (!confirm('Delete ' + id + ' for good?\n\nThis removes it from ' + (local ? 'this phone' : 'the ' + K.tab + ' tab') + ' with its ' + n + ' ' + K.unit +
+                 ' entr' + (n === 1 ? 'y' : 'ies') + '. It cannot be undone.' +
+                 (subs.length ? '\n\nSubstrate batch ' + subs.join(', ') + ' keeps its spawn text but loses the link.' : ''))) return;
+    if (local) return dropCult(id, 'removed from this phone');
+    if (!navigator.onLine) { toast('Needs internet to delete from the tracker'); return; }
+    if (syncing) { toast('Still sending entries - try again in a moment'); return; }
+    cultSaving = true; toast('Deleting…');
+    fetch(TRACKER_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                         body: JSON.stringify({ app: 'mycoqr', action: 'deleteBatch', kind: k, batch: id }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        cultSaving = false;
+        if (!j || !j.ok) { toast(j && j.error === 'bad request' ? 'Tracker script needs updating - not deleted' : 'Not deleted: ' + ((j && j.error) || 'tracker error')); return; }
+        dropCult(id, 'deleted');
+        loadCult(k);
+      })
+      .catch(function () { cultSaving = false; toast('Could not reach the tracker - not deleted'); });
+  }
+  function dropCult(id, what) {
+    var k = kindOf(id);
+    removeBatch(id);   // also drops this phone's unsent entries for it
+    if (cult[k]) { cult[k].batches = cult[k].batches.filter(function (b) { return b.batch !== id; }); delete cult[k].bags[id]; save(KINDS[k].store, cult[k]); }
+    currentCultBatch = null; updateSyncUi(); toast(id + ' ' + what);
+    show('cult');
+    if (k === 'SP') refreshAlerts();
+  }
+
   // ---------- actions ----------
   function addEvent(e) {
     e.id = uid(); e.ts = new Date().toISOString(); e.batch = batchOf(e.bag); e.device = cfg.device || ''; e.synced = false;
@@ -1255,6 +1292,7 @@
     if (act === 'cultNew') return curKind === 'SP' ? showSpNew() : showLcNew();
     if (act === 'cultSave') return curKind === 'SP' ? saveSpNew() : saveLcNew();
     if (act === 'cultRefresh') return loadCult(curKind, true);
+    if (act === 'cultDelete') return deleteCult(currentCultBatch);
     if (act === 'unitProgress' || act === 'cultBulk') {
       var bulk = act === 'cultBulk', stage = picked(bulk ? 'bulk' : 'stage'); if (!stage) return;
       var note = (bulk ? $('#bulkNote') : $('#unitNote')).value.trim();

@@ -10,6 +10,7 @@
  * Tabs: "Grow Room" (one row per batch, added from the label page), "LC" and "Spawn Run" (one row per
  * liquid-culture / grain-spawn batch, added from the app) and "Entries" (one row per harvest / fruiting /
  * discard / LC or spawn progress sent from a phone). Deleted entries are removed again by their id.
+ * An LC or spawn batch deleted in the app loses its row and all its Entries rows; Grow Room batches are never deleted.
  */
 var TAB = 'Entries';
 var BATCH_TAB = 'Grow Room';   // the tab batches are written to (one row per batch)
@@ -23,6 +24,9 @@ function doPost(e) {
     if (data.action === 'addBatch') {
       var kind = data.batch && CULTURES[data.batch.kind] ? data.batch.kind : '';
       return reply(kind ? addCulture(kind, data.batch) : addBatch(data.batch || {}));
+    }
+    if (data.action === 'deleteBatch') {
+      return reply(CULTURES[data.kind] ? deleteCulture(data.kind, data.batch) : { ok: false, error: 'only LC and spawn batches can be deleted' });
     }
     if (!data.entries) return reply({ ok: false, error: 'bad request' });
 
@@ -299,6 +303,30 @@ function readCulture(kind, id) {
   var at = findBatch(sh, id, col.batch);
   if (at < 0) return null;
   return cultureRow(kind, col, sh.getRange(at, 1, 1, sh.getLastColumn()).getValues()[0], id);
+}
+// Delete an LC / spawn batch (one added by mistake): every row with its Batch # in the LC / Spawn Run tab and
+// every Entries row for its jars / bags. Bottom-up so row numbers stay right. -> {ok, rows, entries}
+function deleteCulture(kind, id) {
+  id = String(id || '').toUpperCase().trim();
+  if (!new RegExp('^' + kind + '-[A-Z0-9-]+$').test(id) || /-\d{1,3}$/.test(id)) return { ok: false, error: 'bad ' + kind + ' batch id' };
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), rows = 0, entries = 0;
+  var sh = ss.getSheetByName(CULTURES[kind].tab);
+  if (sh && sh.getLastRow() >= 2) {
+    var col = batchColumns(sh, CULTURES[kind].fields);
+    if (col.batch) {
+      var ids = sh.getRange(2, col.batch, sh.getLastRow() - 1, 1).getValues();
+      for (var i = ids.length - 1; i >= 0; i--) if (String(ids[i][0]).toUpperCase().trim() === id) { sh.deleteRow(i + 2); rows++; }
+    }
+  }
+  var es = ss.getSheetByName(TAB);
+  if (es && es.getLastRow() >= 2) {
+    var c = es.getRange(1, 1, 1, es.getLastColumn()).getValues()[0].map(String).indexOf('batch');
+    if (c >= 0) {
+      var b = es.getRange(2, c + 1, es.getLastRow() - 1, 1).getValues();
+      for (var j = b.length - 1; j >= 0; j--) if (String(b[j][0]).toUpperCase().trim() === id) { es.deleteRow(j + 2); entries++; }
+    }
+  }
+  return { ok: true, rows: rows, entries: entries };
 }
 // GET ?lc=1 / ?spawn=1 -> every batch of that kind (newest first) with each unit's log. Read-only.
 function cultureList(kind) {
