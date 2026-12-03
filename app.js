@@ -648,8 +648,10 @@
   // in the sheet) is the jar or bag it was made from; that links the stages into a lineage.
   var LC_STAGES = ['No growth yet', 'First growth', 'Half colonised', 'Fully colonised', 'Tested clean', 'In fridge'];
   var LC_DISCARD = ['Contam - bacterial (cloudy)', 'Contam - mould', 'No growth (dead)', 'Used up', 'Other'];
-  var LC_BASES = [['Honey', 4], ['Light Malt Extract (LME)', 4], ['Dry Malt Extract (DME)', 2], ['Dextrose', 2], ['Karo syrup', 4], ['Potato Dextrose (PDB)', 2.4], ['Other', 0]];
-  var LC_ADDS = [['None', 0], ['Yeast extract', 0.1], ['Nutritional yeast', 0.1], ['Peptone', 0.1]];
+  // [name in the pick list, word used in the recipe text]: the recipe reads "4g DME + 0.25g peptone" (grams per jar)
+  var LC_BASES = [['Dry Malt Extract (DME)', 'DME'], ['Light Malt Extract (LME)', 'LME'], ['Honey', 'honey'], ['Dextrose', 'dextrose'],
+                  ['Karo syrup', 'Karo syrup'], ['Potato Dextrose (PDB)', 'PDB'], ['Other', '']];
+  var LC_ADDS = [['None', ''], ['Peptone', 'peptone'], ['Yeast extract', 'yeast extract'], ['Nutritional yeast', 'nutritional yeast']];
   var LC_READY_DAYS = 10;   // start date to "ready", used for the expected date; editable on the form
   var SP_STAGES = ['No growth yet', 'First growth', 'Shaken', 'Half colonised', 'Fully colonised', 'In fridge'];
   var SP_DISCARD = ['Contam - green mould', 'Contam - bacterial', 'Contam - cobweb', 'Contam - other', 'Stall (no growth)', 'Used up', 'Other'];
@@ -896,12 +898,12 @@
         if (st.last && (!latest || st.last.ts > latest.ts)) latest = st.last;
       });
       var age = daysSince(b.inoc), st0 = batches[b.batch] && batches[b.batch].status;
-      var what = k === 'LC' ? esc(b.recipe || 'Recipe not set') + (b.volume ? ' - ' + b.volume + ' ml' : '') :
-                              esc(b.recipe || 'Grain not set') + (b.weight ? ' - ' + b.weight + ' g per bag' : '');
+      // LC: the recipe is the header line; spawn: the LC recipe it grew from is, and the grain goes below
+      var what = k === 'LC' ? (b.recipe ? '' : 'Recipe not set') : esc(b.recipe || 'Grain not set') + (b.weight ? ' - ' + b.weight + ' g per bag' : '');
       return '<div class="card" data-cbatch="' + esc(b.batch) + '"><div class="row"><h2 style="margin:0">' + esc(b.batch) +
         (st0 === 'unchecked' ? ' <span class="tag warn">Not checked</span>' : st0 === 'missing' ? ' <span class="tag red">Not in tracker</span>' : '') + '</h2>' +
-        '<span class="muted fit">' + esc(b.species || '') + '</span></div>' +
-        '<div class="muted">' + what + '</div>' +
+        '<span class="muted fit">' + esc(b.species || '') + '</span></div>' + headHtml(b.batch) +
+        (what ? '<div class="muted">' + what + '</div>' : '') +
         '<div class="muted">' + K.started + ' ' + fmtDate(b.inoc) + (age != null ? ' (day ' + age + ')' : '') + (b.spawn ? ' - from ' + esc(b.spawn) : '') + (b.gen ? ' ' + esc(b.gen) : '') + '</div>' +
         '<div class="stat"><div><b>' + n.active + '</b><span>ACTIVE</span></div><div><b>' + n.ready + '</b><span>READY</span></div><div><b>' + n.gone + '</b><span>DONE / LOST</span></div></div>' +
         (latest ? '<div class="muted" style="margin-top:8px">Last update ' + fmtDate(latest.ts) + ': ' + esc(latest.type === 'used' ? 'used' : latest.reason) + '</div>' : '') + '</div>';
@@ -946,8 +948,10 @@
         '&days=' + (b.days || 0) + '&p=' + encodeURIComponent(b.spawn || '') + '&g=' + encodeURIComponent(b.gen || '') + '&gr=' + encodeURIComponent(b.recipe || '') +
         '&w=' + (b.weight || 0);
     var h = '<button class="back" data-act="cultList">&lsaquo; ' + (k === 'LC' ? 'LC' : 'Spawn') + '</button>' +
-      '<div class="card"><h2>' + esc(id) + '</h2><div class="kv">' + cultKv(b, k, null) + '</div>' +
+      '<div class="card"><h2>' + esc(id) + '</h2>' + headHtml(id) + '<div class="kv">' + cultKv(b, k, null) + '</div>' +
       '<table style="margin-top:12px"><tr><th>' + K.Unit + '</th><th>Status</th><th>Updated</th></tr>' + rows + '</table></div>' +
+      '<div class="row" style="margin:0 0 12px"><button class="btn ghost small" style="margin:0" data-act="cultEdit">Edit details</button>' +
+      '<button class="btn ghost small" style="margin:0" data-act="cultDup">Duplicate</button></div>' +
       '<div class="card"><h2>Update all active ' + K.unit + 's</h2><div class="muted">' + K.Unit + 's in a batch usually grow together. Pick the stage once for all of them.</div>' +
       chips('bulk', K.stages) + '<input type="text" id="bulkNote" placeholder="Note (optional)">' +
       '<button class="btn" data-act="cultBulk" data-need="bulk" disabled>Save for all active ' + K.unit + 's</button></div>' +
@@ -973,7 +977,7 @@
     if (status === 'unchecked') h += '<div class="note">Not checked with the tracker yet - entries are held on this phone and checked when there is internet.</div>';
     if (status === 'missing') h += '<div class="note red">' + esc(id) + ' is not in the tracker. Add it under ' + K.name + ' > New batch; entries stay on this phone until then.</div>';
     h += '<div class="card"><div class="row"><p class="bagid">' + esc(unit) + '</p><span class="tag fit ' + st.cls + '">' + esc(st.label) + '</span></div>' +
-      '<div class="kv" style="margin-top:10px">' + cultKv(b, k, unit) + '</div></div>';
+      headHtml(id) + '<div class="kv" style="margin-top:10px">' + cultKv(b, k, unit) + '</div></div>';
     if (!st.done) {
       var into = k === 'SP' ? substrateList().map(function (x) { return '<option value="' + esc(x.batch) + '">' + esc(shortSpecies(x.species)) + '</option>'; }).join('') :
                               cultBatches('SP').map(function (x) { return '<option value="' + esc(x.batch) + '">' + esc(shortSpecies(x.species)) + ' spawn</option>'; }).join('');
@@ -1029,71 +1033,129 @@
            sp.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>';
   }
 
-  function showLcNew() {
-    var f = load('mq_lc_form', {});
-    var h = '<button class="back" data-act="cultList">&lsaquo; LC</button><div class="card defs"><h2>New LC batch</h2>' +
-      '<div class="muted" style="margin-bottom:8px">Add the liquid cultures you have now as well as new ones. Use the real start date; the current stage is logged for every jar.</div>' +
+  // One form for New, Edit and Duplicate. edit: same id, details only (jar / bag entries untouched);
+  // dup: everything copied from the batch, new id, saved as a new batch.
+  var cultForm = { mode: 'new', src: null };
+  function formTop(k, intro) {
+    var m = cultForm.mode, src = cultForm.src;
+    var back = m === 'new' ? '<button class="back" data-act="cultList">&lsaquo; ' + (k === 'LC' ? 'LC' : 'Spawn') + '</button>' :
+                             '<button class="back" data-cbatch="' + esc(src) + '">&lsaquo; ' + esc(src) + '</button>';
+    var title = m === 'edit' ? 'Edit ' + src : m === 'dup' ? 'Duplicate of ' + src : k === 'LC' ? 'New LC batch' : 'New spawn batch';
+    var text = m === 'edit' ? 'Change the details and save. ' + KINDS[k].Unit + ' entries stay as they are.' :
+               m === 'dup' ? 'Everything is copied from ' + src + '. Change what is different, then save it as a new batch.' : intro;
+    return back + '<div class="card defs"><h2>' + esc(title) + '</h2><div class="muted" style="margin-bottom:8px">' + esc(text) + '</div>';
+  }
+  function formBottom(k) {
+    return (cultForm.mode === 'edit' ? '' : '<h3>Stage right now (optional)</h3>' + chips('newstage', KINDS[k].stages)) +
+           '<button class="btn" data-act="cultSave">' + (cultForm.mode === 'edit' ? 'Save changes' : 'Save to tracker') + '</button></div>';
+  }
+  // editing the jar / bag count never drops a jar or bag that has entries
+  function keepsUnits(id, n) {
+    var K = KINDS[kindOf(id)], last = 0;
+    unitIds(id).forEach(function (u) { if (unitLog(u).length) last = Math.max(last, bagNo(u)); });
+    if (n < last) { toast(K.Unit + ' ' + last + ' has entries - keep at least ' + last + ' ' + K.unit + 's'); return false; }
+    return true;
+  }
+
+  // ---------- LC recipe: grams per jar ----------
+  function num(x) { return Math.round((+x || 0) * 1000) / 1000; }
+  function shortOf(list, name) { var d = list.filter(function (x) { return x[0] === name; })[0]; return d ? d[1] : name; }
+  function findIn(list, word) {
+    word = String(word || '').trim().toLowerCase();
+    return list.filter(function (x) { return x[0].toLowerCase() === word || (x[1] && x[1].toLowerCase() === word); })[0];
+  }
+  // a saved recipe back into the form: "4g DME + 0.25g peptone", or the older "0.8% Dry Malt Extract (DME) + 0.05% Peptone"
+  // (grams worked out from the jar volume); anything else stays as Other text
+  function parseRecipe(text, vol) {
+    var s = String(text || '').trim(), m = /^([\d.]+)\s*(g|%)\s+(.+?)(?:\s*\+\s*([\d.]+)\s*(g|%)\s+(.+))?$/i.exec(s);
+    var unit = m ? m[2].toLowerCase() : '', base = m && findIn(LC_BASES, m[3]), add = m && m[6] ? findIn(LC_ADDS, m[6]) : LC_ADDS[0];
+    if (!m || !base || base[0] === 'Other' || !add || (m[5] && m[5].toLowerCase() !== unit) || (unit === '%' && !(vol > 0))) return { base: 'Other', other: s };
+    function g(v) { return unit === '%' ? num(v * vol / 100) : num(v); }
+    return { base: base[0], g: g(+m[1]), add: add[0], addG: m[6] ? g(+m[4]) : 0 };
+  }
+  function lcRecipeText() {
+    if ($('#lcBase').value === 'Other') return $('#lcOther').value.trim();
+    var t = num($('#lcG').value) + 'g ' + shortOf(LC_BASES, $('#lcBase').value);
+    if ($('#lcAdd').value !== 'None') t += ' + ' + num($('#lcAddG').value) + 'g ' + shortOf(LC_ADDS, $('#lcAdd').value);
+    return t;
+  }
+  // "4g DME + 0.25g peptone, 500ml": an LC's recipe with its jar volume
+  function lcHeader(b) { return [b.recipe, b.volume ? b.volume + 'ml' : ''].filter(Boolean).join(', '); }
+  // what a spawn batch grew from: the recipe of the nearest LC jar up its lineage, else its From text
+  function spawnHead(id) {
+    var up = ancestors(id);
+    for (var i = up.length - 1; i >= 0; i--) {
+      if (up[i].ref && kindOf(up[i].ref) === 'LC') { var lc = batchOf(up[i].ref); return knownCult(lc) ? lcHeader(cultInfo(lc)) : ''; }
+    }
+    var own = String(cultInfo(id).spawn || '').trim();
+    return refIn(own) ? '' : own;
+  }
+  // the bold line under a batch / jar / bag id: the LC recipe (LC), or the LC recipe it grew from (spawn)
+  function headHtml(id) {
+    var t = kindOf(id) === 'SP' ? spawnHead(id) : lcHeader(cultInfo(id));
+    return t ? '<div class="head2">' + esc(t) + '</div>' : '';
+  }
+
+  function showLcNew(mode, src) {
+    cultForm = { mode: mode || 'new', src: src || null };
+    var f = load('mq_lc_form', {}), copy = cultForm.mode !== 'new', t = copy ? cultInfo(src) : {};
+    var r = copy ? parseRecipe(t.recipe, t.volume) : { base: f.base, g: f.g, add: f.add, addG: f.addG, other: f.other };
+    var v = copy ? { sp: fullSpecies(t.species), start: t.inoc, vol: t.volume, jars: t.bags, src: t.spawn, gen: t.gen, days: t.days, notes: t.notes } :
+                   { sp: f.sp, start: localIso(new Date()), vol: f.vol, jars: f.jars, src: f.src, gen: f.gen, days: f.days, notes: '' };
+    var h = formTop('LC', 'Add the liquid cultures you have now as well as new ones. Use the real start date; the current stage is logged for every jar.') +
       '<div class="grid">' +
-      '<label>Species' + speciesField('lcSp', f.sp) + '</label>' +
-      '<label>Start date<input type="date" id="lcStart" value="' + localIso(new Date()) + '"></label>' +
-      '<label>Sugar base<select id="lcBase">' + opt(LC_BASES, f.base || 'Honey') + '</select></label>' +
-      '<label>Base %<input type="number" id="lcPct" min="0" step="0.1" value="' + (f.pct != null ? f.pct : 4) + '"></label>' +
-      '<label>Additive<select id="lcAdd">' + opt(LC_ADDS, f.add || 'None') + '</select></label>' +
-      '<label>Additive %<input type="number" id="lcAddPct" min="0" step="0.05" value="' + (f.addPct != null ? f.addPct : 0.1) + '"></label>' +
-      '<label id="lcOtherWrap" style="grid-column:span 2">Recipe (Other)<input type="text" id="lcOther" value="' + esc(f.other || '') + '" placeholder="e.g. 3% LME + 1% Dextrose"></label>' +
-      '<label>Volume per jar (ml)<input type="number" id="lcVol" min="0" step="10" value="' + (f.vol || 300) + '"></label>' +
-      '<label>Jars<input type="number" id="lcJars" min="1" max="99" value="' + (f.jars || 1) + '"></label>' +
-      '<label>Source<input type="text" id="lcSrc" value="' + esc(f.src || '') + '" placeholder="e.g. Danish, agar AG-1, LC-..."></label>' +
-      '<label>Generation<input type="text" id="lcGen" value="' + esc(f.gen || '') + '" placeholder="e.g. G1"></label>' +
-      '<label>Days to ready<input type="number" id="lcDays" min="1" value="' + (f.days || LC_READY_DAYS) + '"></label>' +
-      '<label>LC ID<input type="text" id="lcId" autocapitalize="characters"></label>' +
-      '<label style="grid-column:span 2">Notes<input type="text" id="lcNotes" placeholder="optional"></label></div>' +
-      '<div class="muted" id="lcRecipe" style="margin-top:10px;font-weight:600"></div>' +
-      '<h3>Stage right now (optional)</h3>' + chips('newstage', LC_STAGES) +
-      '<button class="btn" data-act="cultSave">Save to tracker</button></div>';
+      '<label>Species' + speciesField('lcSp', v.sp) + '</label>' +
+      '<label>Start date<input type="date" id="lcStart" value="' + esc(v.start || localIso(new Date())) + '"></label>' +
+      '<label>Sugar base<select id="lcBase">' + opt(LC_BASES, r.base || 'Dry Malt Extract (DME)') + '</select></label>' +
+      '<label>Grams per jar<input type="number" id="lcG" inputmode="decimal" min="0" step="0.05" value="' + (r.g != null ? r.g : 4) + '"></label>' +
+      '<label>Additive<select id="lcAdd">' + opt(LC_ADDS, r.add || 'Peptone') + '</select></label>' +
+      '<label>Grams per jar<input type="number" id="lcAddG" inputmode="decimal" min="0" step="0.05" value="' + (r.addG ? r.addG : 0.25) + '"></label>' +
+      '<label id="lcOtherWrap" style="grid-column:span 2">Recipe (Other)<input type="text" id="lcOther" value="' + esc(r.other || '') + '" placeholder="e.g. 3g LME + 1g dextrose"></label>' +
+      '<label>Volume per jar (ml)<input type="number" id="lcVol" min="0" step="10" value="' + (v.vol || 500) + '"></label>' +
+      '<label>Jars<input type="number" id="lcJars" min="1" max="99" value="' + (v.jars || 1) + '"></label>' +
+      '<label>Source<input type="text" id="lcSrc" value="' + esc(v.src || '') + '" placeholder="e.g. Danish, agar AG-1, LC-..."></label>' +
+      '<label>Generation<input type="text" id="lcGen" value="' + esc(v.gen || '') + '" placeholder="e.g. G1"></label>' +
+      '<label>Days to ready<input type="number" id="lcDays" min="1" value="' + (v.days || LC_READY_DAYS) + '"></label>' +
+      '<label>LC ID<input type="text" id="lcId" autocapitalize="characters"' + (cultForm.mode === 'edit' ? ' value="' + esc(src) + '" readonly data-typed="1"' : '') + '></label>' +
+      '<label style="grid-column:span 2">Notes<input type="text" id="lcNotes" value="' + esc(v.notes || '') + '" placeholder="optional"></label></div>' +
+      '<div class="muted" id="lcRecipe" style="margin-top:10px;font-weight:600"></div>' + formBottom('LC');
     $('#v-cultnew').innerHTML = h;
-    ['lcSp', 'lcStart', 'lcBase', 'lcPct', 'lcAdd', 'lcAddPct', 'lcOther'].forEach(function (k) { $('#' + k).addEventListener('input', lcFormSync); $('#' + k).addEventListener('change', lcFormSync); });
-    $('#lcBase').addEventListener('change', function () {
-      var d = LC_BASES.filter(function (x) { return x[0] === $('#lcBase').value; })[0]; if (d && d[1]) $('#lcPct').value = d[1]; lcFormSync();
-    });
-    $('#lcAdd').addEventListener('change', function () {
-      var d = LC_ADDS.filter(function (x) { return x[0] === $('#lcAdd').value; })[0]; if (d) $('#lcAddPct').value = d[1]; lcFormSync();
-    });
+    ['lcSp', 'lcStart', 'lcBase', 'lcG', 'lcAdd', 'lcAddG', 'lcOther', 'lcVol'].forEach(function (k) { $('#' + k).addEventListener('input', lcFormSync); $('#' + k).addEventListener('change', lcFormSync); });
     $('#lcId').addEventListener('input', function () { this.dataset.typed = '1'; });
     lcFormSync();
     show('cultnew');
   }
-  function lcRecipeText() {
-    if ($('#lcBase').value === 'Other') return $('#lcOther').value.trim();
-    var t = (+$('#lcPct').value || 0) + '% ' + $('#lcBase').value;
-    if ($('#lcAdd').value !== 'None') t += ' + ' + (+$('#lcAddPct').value || 0) + '% ' + $('#lcAdd').value;
-    return t;
-  }
   function lcFormSync() {
     var other = $('#lcBase').value === 'Other';
     $('#lcOtherWrap').style.display = other ? '' : 'none';
-    ['lcPct', 'lcAdd', 'lcAddPct'].forEach(function (k) { $('#' + k).disabled = other; });
-    $('#lcAddPct').disabled = other || $('#lcAdd').value === 'None';
-    $('#lcRecipe').textContent = 'Recipe: ' + (lcRecipeText() || '-');
+    ['lcG', 'lcAdd'].forEach(function (k) { $('#' + k).disabled = other; });
+    $('#lcAddG').disabled = other || $('#lcAdd').value === 'None';
+    $('#lcRecipe').textContent = 'Recipe: ' + (lcHeader({ recipe: lcRecipeText(), volume: +$('#lcVol').value || 0 }) || '-');
     if (!$('#lcId').dataset.typed) {
       var d = $('#lcStart').value || localIso(new Date());
       $('#lcId').value = nextCultId('LC', speciesCode($('#lcSp').value), d.slice(2, 4));
     }
   }
   function saveLcNew() {
-    var id = $('#lcId').value.toUpperCase().replace(/\s+/g, '');
+    var edit = cultForm.mode === 'edit', id = edit ? cultForm.src : $('#lcId').value.toUpperCase().replace(/\s+/g, '');
     var b = { kind: 'LC', batch: id, species: $('#lcSp').value.trim(), inoc: $('#lcStart').value, days: Math.max(1, +$('#lcDays').value || LC_READY_DAYS),
               recipe: lcRecipeText(), volume: +$('#lcVol').value || 0, bags: Math.round(+$('#lcJars').value || 0),
               spawn: $('#lcSrc').value.trim(), gen: $('#lcGen').value.trim(), notes: $('#lcNotes').value.trim() };
     if (!validCultId('LC', id)) { toast('LC ID must look like LC-KO-26-L01'); return; }
     if (!b.species) { toast('Enter the species'); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(b.inoc)) { toast('Pick the start date'); return; }
+    if ($('#lcBase').value !== 'Other') {
+      if (!(+$('#lcG').value > 0)) { toast('Enter the grams of ' + shortOf(LC_BASES, $('#lcBase').value) + ' per jar'); return; }
+      if ($('#lcAdd').value !== 'None' && !(+$('#lcAddG').value > 0)) { toast('Enter the grams of ' + shortOf(LC_ADDS, $('#lcAdd').value) + ' per jar, or pick None'); return; }
+    }
     if (!b.recipe) { toast('Enter the recipe'); return; }
     if (!(b.bags >= 1 && b.bags <= 99)) { toast('Jars must be 1 to 99'); return; }
-    postCult('LC', b, picked('newstage'), function () {
-      save('mq_lc_form', { sp: b.species, base: $('#lcBase').value, pct: +$('#lcPct').value, add: $('#lcAdd').value, addPct: +$('#lcAddPct').value,
+    if (edit && !keepsUnits(id, b.bags)) return;
+    postCult('LC', b, edit ? '' : picked('newstage'), function () {
+      if (edit) return;   // the form's remembered values are for new batches
+      save('mq_lc_form', { sp: b.species, base: $('#lcBase').value, g: num($('#lcG').value), add: $('#lcAdd').value, addG: num($('#lcAddG').value),
                            other: $('#lcOther').value, vol: b.volume, jars: b.bags, src: b.spawn, gen: b.gen, days: b.days });
-    });
+    }, edit);
   }
 
   // jars and bags a spawn batch can come from: LC jars first, then spawn bags (grain to grain); ready ones first
@@ -1103,7 +1165,8 @@
       cultBatches(k).forEach(function (b) {
         unitIds(b.batch, b.bags).forEach(function (u) {
           var st = unitStatus(u); if (st.done) return;
-          out.push({ u: u, key: ki * 2 + (st.ready ? 0 : 1), label: shortSpecies(b.species) + ' - ' + (k === 'LC' ? 'LC jar' : 'spawn bag') + ' - ' + st.label });
+          out.push({ u: u, key: ki * 2 + (st.ready ? 0 : 1),
+                     label: [shortSpecies(b.species), k === 'LC' ? 'LC jar' : 'spawn bag', k === 'LC' ? lcHeader(b) : '', st.label].filter(Boolean).join(' - ') });
         });
       });
     });
@@ -1115,28 +1178,29 @@
     var m = /^G(\d+)$/i.exec(String(gen || '').trim());
     return m ? 'G' + (+m[1] + 1) : '';
   }
-  function showSpNew() {
-    var f = load('mq_sp_form', {}), grains = SP_GRAINS.slice();
-    if (f.grain && grains.indexOf(f.grain) < 0) grains.push(f.grain);
-    var h = '<button class="back" data-act="cultList">&lsaquo; Spawn</button><div class="card defs"><h2>New spawn batch</h2>' +
-      '<div class="muted" style="margin-bottom:8px">Add the grain bags you have now as well as new ones. Pick the LC jar they were inoculated from ' +
-      '(or a spawn bag, for grain to grain) so the lineage links up. Leave it empty or type a name for spawn bought in.</div>' +
+  function showSpNew(mode, src) {
+    cultForm = { mode: mode || 'new', src: src || null };
+    var f = load('mq_sp_form', {}), copy = cultForm.mode !== 'new', edit = cultForm.mode === 'edit', t = copy ? cultInfo(src) : {}, grains = SP_GRAINS.slice();
+    var v = copy ? { from: t.spawn, sp: fullSpecies(t.species), start: t.inoc, grain: t.recipe, wt: t.weight, bags: t.bags, gen: t.gen, days: t.days, notes: t.notes } :
+                   { from: '', sp: f.sp, start: localIso(new Date()), grain: f.grain, wt: f.wt, bags: f.bags || 10, gen: '', days: 0, notes: '' };
+    [f.grain, v.grain].forEach(function (g) { if (g && grains.indexOf(g) < 0) grains.push(g); });
+    var h = formTop('SP', 'Add the grain bags you have now as well as new ones. Pick the LC jar they were inoculated from ' +
+                          '(or a spawn bag, for grain to grain) so the lineage links up. Leave it empty or type a name for spawn bought in.') +
       '<div class="grid">' +
-      '<label style="grid-column:span 2">From (LC jar or spawn bag)<input type="text" id="spFrom" list="spFromList" autocomplete="off" placeholder="Pick a jar, or type e.g. a supplier">' +
+      '<label style="grid-column:span 2">From (LC jar or spawn bag)<input type="text" id="spFrom" list="spFromList" autocomplete="off" value="' + esc(v.from || '') + '" placeholder="Pick a jar, or type e.g. a supplier">' +
         '<datalist id="spFromList">' + parentOptions() + '</datalist></label>' +
-      '<label>Species' + speciesField('spSp', f.sp) + '</label>' +
-      '<label>Inoculated<input type="date" id="spStart" value="' + localIso(new Date()) + '"></label>' +
-      '<label>Grain<input type="text" id="spGrain" list="spGrainList" value="' + esc(f.grain || SP_GRAINS[0]) + '"><datalist id="spGrainList">' +
+      '<label>Species' + speciesField('spSp', v.sp) + '</label>' +
+      '<label>Inoculated<input type="date" id="spStart" value="' + esc(v.start || localIso(new Date())) + '"></label>' +
+      '<label>Grain<input type="text" id="spGrain" list="spGrainList" value="' + esc(v.grain || SP_GRAINS[0]) + '"><datalist id="spGrainList">' +
         grains.map(function (g) { return '<option value="' + esc(g) + '">'; }).join('') + '</datalist></label>' +
-      '<label>Grain per bag (g)<input type="number" id="spWt" min="0" step="50" value="' + (f.wt || '') + '" placeholder="optional"></label>' +
-      '<label>Bags<input type="number" id="spBags" min="1" max="99" value="' + (f.bags || 10) + '"></label>' +
-      '<label>Generation<input type="text" id="spGen" placeholder="e.g. G1"></label>' +
-      '<label>Days to ready<input type="number" id="spDays" min="1"></label>' +
-      '<label>Spawn ID<input type="text" id="spId" autocapitalize="characters"></label>' +
-      '<label style="grid-column:span 2">Notes<input type="text" id="spNotes" placeholder="optional"></label></div>' +
-      '<div class="muted" id="spFromInfo" style="margin-top:10px;font-weight:600"></div>' +
-      '<h3>Stage right now (optional)</h3>' + chips('newstage', SP_STAGES) +
-      '<button class="btn" data-act="cultSave">Save to tracker</button></div>';
+      '<label>Grain per bag (g)<input type="number" id="spWt" min="0" step="50" value="' + (v.wt || '') + '" placeholder="optional"></label>' +
+      '<label>Bags<input type="number" id="spBags" min="1" max="99" value="' + (v.bags || 10) + '"></label>' +
+      // edit keeps the saved generation; new / duplicate work it out from the parent picked
+      '<label>Generation<input type="text" id="spGen" value="' + esc(v.gen || '') + '" placeholder="e.g. G1"' + (edit && v.gen ? ' data-typed="1"' : '') + '></label>' +
+      '<label>Days to ready<input type="number" id="spDays" min="1"' + (v.days ? ' value="' + v.days + '" data-typed="1"' : '') + '></label>' +
+      '<label>Spawn ID<input type="text" id="spId" autocapitalize="characters"' + (edit ? ' value="' + esc(src) + '" readonly data-typed="1"' : '') + '></label>' +
+      '<label style="grid-column:span 2">Notes<input type="text" id="spNotes" value="' + esc(v.notes || '') + '" placeholder="optional"></label></div>' +
+      '<div class="muted" id="spFromInfo" style="margin-top:10px;font-weight:600"></div>' + formBottom('SP');
     $('#v-cultnew').innerHTML = h;
     ['spGen', 'spDays', 'spId'].forEach(function (k) { $('#' + k).addEventListener('input', function () { this.dataset.typed = '1'; }); });
     ['spSp', 'spStart'].forEach(function (k) { $('#' + k).addEventListener('input', spFormSync); $('#' + k).addEventListener('change', spFormSync); });
@@ -1157,14 +1221,15 @@
     else if (!knownCult(batchOf(ref))) info.textContent = ref + ' is not a jar or bag this phone knows.';
     else {
       var t = cultInfo(batchOf(ref)), st = isUnitId(ref) ? unitStatus(ref) : null;
-      info.textContent = 'From ' + ref + ': ' + [shortSpecies(t.species), t.recipe, t.gen, st && st.label].filter(Boolean).join(', ');
+      info.textContent = 'From ' + ref + ': ' + [shortSpecies(t.species), kindOf(ref) === 'LC' ? lcHeader(t) : t.recipe, t.gen, st && st.label].filter(Boolean).join(' - ');
       if (t.species) $('#spSp').value = fullSpecies(t.species);
       if (!$('#spGen').dataset.typed) $('#spGen').value = nextGen(kindOf(ref), t.gen);
     }
     spFormSync();
   }
   function saveSpNew() {
-    var id = $('#spId').value.toUpperCase().replace(/\s+/g, ''), from = $('#spFrom').value.trim(), ref = refIn(from);
+    var edit = cultForm.mode === 'edit', id = edit ? cultForm.src : $('#spId').value.toUpperCase().replace(/\s+/g, '');
+    var from = $('#spFrom').value.trim(), ref = refIn(from);
     var b = { kind: 'SP', batch: id, species: $('#spSp').value.trim(), inoc: $('#spStart').value,
               days: Math.max(1, +$('#spDays').value || MQDefaults.rule($('#spSp').value).spawnDays),
               recipe: $('#spGrain').value.trim(), weight: Math.max(0, Math.round(+$('#spWt').value || 0)), bags: Math.round(+$('#spBags').value || 0),
@@ -1174,22 +1239,25 @@
     if (!/^\d{4}-\d{2}-\d{2}$/.test(b.inoc)) { toast('Pick the inoculation date'); return; }
     if (!b.recipe) { toast('Enter the grain'); return; }
     if (!(b.bags >= 1 && b.bags <= 99)) { toast('Bags must be 1 to 99'); return; }
+    if (edit && !keepsUnits(id, b.bags)) return;
     if (ref) {
       var pid = batchOf(ref), t = cultInfo(pid);
+      if (pid === id) { toast('A batch cannot be made from itself'); return; }
       if (!knownCult(pid) && !confirm(ref + ' is not a jar or bag this phone knows. Save it as the parent anyway?')) return;
       if (t.species && shortSpecies(t.species).toLowerCase() !== shortSpecies(b.species).toLowerCase() &&
           !confirm(ref + ' is ' + shortSpecies(t.species) + ' but this batch is ' + shortSpecies(b.species) + '. Save anyway?')) return;
     }
-    postCult('SP', b, picked('newstage'), function () {
+    postCult('SP', b, edit ? '' : picked('newstage'), function () {
+      if (edit) return;
       save('mq_sp_form', { sp: b.species, grain: b.recipe, wt: b.weight || '', bags: b.bags });
-    });
+    }, edit);
   }
 
   // Save a new (or changed) LC / spawn batch to the tracker, then open it.
   var cultSaving = false;
-  function postCult(k, b, stage, remember) {
+  function postCult(k, b, stage, remember, editing) {
     if (cultSaving) return;
-    if (cultBatches(k).some(function (x) { return x.batch === b.batch; }) && !confirm(b.batch + ' already exists. Update its details?')) return;
+    if (!editing && cultBatches(k).some(function (x) { return x.batch === b.batch; }) && !confirm(b.batch + ' already exists. Update its details?')) return;
     if (!navigator.onLine) { toast('Needs internet to save to the tracker'); return; }
     remember();
     cultSaving = true; toast('Saving…');
@@ -1289,7 +1357,11 @@
     if (act === 'scan') return show('scan');
     if (act === 'cult') { curKind = t.dataset.kind === 'SP' ? 'SP' : 'LC'; return show('cult'); }
     if (act === 'cultList') return show('cult');
-    if (act === 'cultNew') return curKind === 'SP' ? showSpNew() : showLcNew();
+    if (act === 'cultNew') return curKind === 'SP' ? showSpNew('new') : showLcNew('new');
+    if (act === 'cultEdit' || act === 'cultDup') {
+      var fm = act === 'cultEdit' ? 'edit' : 'dup';
+      return kindOf(currentCultBatch) === 'SP' ? showSpNew(fm, currentCultBatch) : showLcNew(fm, currentCultBatch);
+    }
     if (act === 'cultSave') return curKind === 'SP' ? saveSpNew() : saveLcNew();
     if (act === 'cultRefresh') return loadCult(curKind, true);
     if (act === 'cultDelete') return deleteCult(currentCultBatch);
