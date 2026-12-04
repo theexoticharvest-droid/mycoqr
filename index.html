@@ -13,7 +13,7 @@
 <!-- light / dark before the first paint (Settings > Appearance; Auto follows the phone) -->
 <script>try { var t = JSON.parse(localStorage.getItem('mq_cfg') || '{}').theme || 'auto';
   document.documentElement.setAttribute('data-theme', t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'); } catch (e) {}</script>
-<link rel="stylesheet" href="app.css?v=13">
+<link rel="stylesheet" href="app.css?v=14">
 </head>
 <body class="app">
 
@@ -128,8 +128,8 @@
 
   <!-- Data -->
   <section class="view" id="v-data">
-    <div class="pagehead"><div class="t"><h1>Data</h1><div class="sub">Yields, batches, export and sync</div></div></div>
-    <div id="yields"></div>
+    <div class="pagehead"><div class="t"><h1>Data</h1><div class="sub">Yield, efficiency and contamination; batches, export and sync</div></div></div>
+    <div id="stats" class="dash"></div>
     <h2 class="sec">Substrate batches on this phone</h2>
     <div id="batchList"></div>
     <h2 class="sec">Export and sync</h2>
@@ -147,7 +147,7 @@
       <div class="muted" id="syncLine" style="margin-top:8px;font-weight:600"></div>
       <button class="btn line small" id="syncNow">Sync now</button>
     </div>
-    <div class="hint" style="text-align:center">MycoQR v13</div>
+    <div class="hint" style="text-align:center">MycoQR v14</div>
   </section>
 
   <!-- Settings -->
@@ -199,7 +199,7 @@
 
 <script src="vendor/jsQR.js"></script>
 <script src="defaults.js"></script>
-<script src="labelkit.js?v=13"></script>
-<script src="app.js?v=13"></script>
+<script src="labelkit.js?v=14"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

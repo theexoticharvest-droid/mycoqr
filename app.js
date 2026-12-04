@@ -22,6 +22,9 @@
   var cfg = load('mq_cfg', {});
   if (cfg.removeHours == null) cfg.removeHours = 24;   // 0 = keep batches on the phone
   if (!cfg.theme) cfg.theme = 'auto';                  // auto = light or dark, as the phone is set
+  if ([30, 90, 180].indexOf(cfg.statDays) < 0) cfg.statDays = 180;   // Data: batches inoculated in the last 30 / 90 / 180 days
+  if (cfg.beBasis !== 'dry') cfg.beBasis = 'wet';      // Data: the substrate weight on the labels is the wet (hydrated) or the dry weight
+  if (!(cfg.water >= 0 && cfg.water <= 90)) cfg.water = 60;   // % water in the wet mix, for biological efficiency
   var remote = {};   // batch id -> {bag id -> {harvests, fruiting, discard}} as last read from the tracker (not stored)
   // Google Sheets tracker (Apps Script web app). Built in so phones need no setup; change here if redeployed.
   var TRACKER_URL = 'https://script.google.com/macros/s/AKfycbwfLHzk_PuJ6jg2eHLCgG_A_QxPE2lH_K8tjVcDEoHnPRFIgH1Nd92xH8c3sKLU7cbc/exec';
@@ -313,19 +316,30 @@
   // bagFrom / unitFrom: where a bag or jar was opened from. Its back button and saved entries return there:
   // scan, alerts (Today), home (recent activity), batch (its substrate batch) or list (its LC / spawn batch)
   var currentBag = null, prevView = 'home', prevTab = 'scan', bagFrom = 'scan', todoAt = '';
+  // listFrom 'data': the Agar / LC / Spawn / Substrate list was opened from a Data stat, so its back link goes to Data;
+  // dataAt: how far Data was scrolled when something on it was opened, so a back link to Data lands there again
+  var listFrom = '', dataAt = 0;
   function show(view) {
     document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('on', v.id === 'v-' + view); });
     if (view !== 'settings') prevView = view;
-    if (view === 'scan' || view === 'alerts' || view === 'data' || view === 'home') prevTab = view;
+    if (view === 'scan' || view === 'alerts' || view === 'data' || view === 'home') { prevTab = view; listFrom = ''; if (view !== 'data') dataAt = 0; }
     // the lit tab: a bag or jar under the tab it was opened from, a substrate batch under Data, LC and spawn under Home
+    // (under Data when they were opened from it)
+    var viaData = listFrom === 'data' || cultBack === 'data';
     var from = view === 'bag' ? bagFrom : view === 'unit' ? unitFrom : '';
-    var tab = from ? (from === 'batch' ? batchTab : from === 'list' ? 'home' : from) : view === 'batches' ? batchTab : /^(cult|sub$)/.test(view) ? 'home' : view;
+    var tab = from ? (from === 'batch' ? batchTab : from === 'list' ? (viaData ? 'data' : 'home') : from) : view === 'batches' ? batchTab :
+              /^(cult|sub|cultbatch)$/.test(view) && (listFrom === 'data' || view === 'cultbatch' && cultBack === 'data') ? 'data' :
+              /^(cult|sub$)/.test(view) ? 'home' : view;
     document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === tab); });
     $('nav').hidden = view === 'settings' || view === 'cultnew';   // Settings and the batch form have their own way back
     $('#setBtn').hidden = view === 'settings';
     if (view === 'scan') startCam(); else stopCam();
     if (view === 'home') renderHome();
-    if (view === 'data') renderData();
+    if (view === 'data') {   // stats need every tracker read: start the stale ones first, so the page shows it is refreshing
+      if (!overview || Date.now() - overview.at > 10 * 60000) loadOverview();
+      CULT_KINDS.forEach(function (k) { if (!cult[k] || Date.now() - cult[k].at > 10 * 60000) loadCult(k); });
+      renderData();
+    }
     if (view === 'alerts') {
       refreshAlerts();
       if (!overview || Date.now() - overview.at > 10 * 60000) loadOverview();
@@ -336,6 +350,8 @@
     if (view === 'cult') { renderCult(); if (!cult[curKind] || Date.now() - cult[curKind].at > 5 * 60000) loadCult(curKind); }
     $('main').scrollTop = 0;
   }
+  // back to Data, scrolled to where it was left
+  function backToData() { var at = dataAt; show('data'); $('main').scrollTop = at; }
   // back to Today, at the list the bag was opened from
   function backToToday() {
     show('alerts');
@@ -371,7 +387,8 @@
     var age = daysSince(b.inoc), total = bagTotal(bag), exp = fruitDate(b), fin = cat === 'done';
     var firstH = harvests.map(function (e) { return e.ts; }).sort()[0] || null;
     var h = bagFrom === 'alerts' ? backBtn('data-act="today"', 'Today') : bagFrom === 'home' ? backBtn('data-act="home"', 'Home') :
-            bagFrom === 'batch' ? backBtn('data-batch="' + esc(id) + '"', id) : backBtn('data-act="scan"', 'Scan next bag');
+            bagFrom === 'batch' ? backBtn('data-batch="' + esc(id) + '"', id) : bagFrom === 'data' ? backBtn('data-act="batches"', 'Data') :
+            backBtn('data-act="scan"', 'Scan next bag');
     h += batchNotes('Batch ' + id, b.status, 'Add it from the Labels page.');
     h += '<div class="card"><div class="idrow"><p class="bigid">' + esc(bag) + '</p>' + pill(cap(SUB_NAMES[cat]), CAT_TONE[cat]) + '</div>' +
       '<div class="muted">' + esc((shortSpecies(b.species) || 'Species not known yet') + (b.bags ? ' - bag ' + bagNo(bag) + ' of ' + b.bags : '')) + '</div>' +
@@ -421,6 +438,7 @@
   function afterBagAction() {
     if (bagFrom === 'alerts') return backToToday();
     if (bagFrom === 'home') return show('home');
+    if (bagFrom === 'data') return backToData();
     if (bagFrom === 'batch') return showBatch(batchOf(currentBag));
     show('scan');
   }
@@ -693,7 +711,7 @@
       .then(function (r) { return r.json(); })
       .then(function (j) {
         overviewBusy = false;
-        if (!j || !j.ok || !j.batches) { overviewOld = true; refreshAlerts(); if (loud) toast('Tracker script needs updating'); return; }
+        if (!j || !j.ok || !j.batches) { overviewOld = true; refreshAlerts(); if (onView('data')) renderData(); if (loud) toast('Tracker script needs updating'); return; }
         overviewOld = false;
         overview = { at: Date.now(), batches: j.batches, bags: j.bags || {} };
         save('mq_overview', overview); applyOverview();
@@ -702,7 +720,7 @@
         if (onView('sub')) renderSub();
         if (loud) toast('Tracker read');
       })
-      .catch(function () { overviewBusy = false; if (loud) toast('Could not reach the tracker'); });
+      .catch(function () { overviewBusy = false; if (onView('data')) renderData(); if (loud) toast('Could not reach the tracker'); });
   }
   // An alert can be for a batch that is no longer on this phone: bring it back from the tracker's details.
   function openAlertBag(bag) {
@@ -732,7 +750,7 @@
       batchBack = onView('sub') ? backBtn('data-act="sub"', 'Substrate') :
                   onView('cultbatch') && currentCultBatch ? backBtn('data-cbatch="' + esc(currentCultBatch) + '"', currentCultBatch) :
                   onView('unit') && currentBag ? backBtn('data-unit="' + esc(currentBag) + '"', currentBag) : backBtn('data-act="batches"', 'Data');
-      batchTab = onView('data') || onView('home') ? 'data' : 'home';
+      batchTab = onView('data') || onView('home') || onView('sub') && listFrom === 'data' ? 'data' : 'home';
     }
     var s = batchSum(id), rows = '', age = daysSince(b.inoc), exp = fruitDate(b);
     bagsOf(id).forEach(function (bag) {
@@ -789,42 +807,320 @@
   }
 
   function renderData() {
-    renderYields();
+    renderStats();
     renderBatches();
     var h = live('harvest').length, d = live('discard').length;
     $('#countLine').textContent = h + ' harvest entries, ' + live('fruiting').length + ' sent to fruiting, ' + d + ' discards, ' + Object.keys(batches).length + ' batches on this phone.';
     $('#nameNeeded').hidden = !!cfg.device;
     updateSyncUi();
   }
-  // Data > yields by species and by batch: substrate batches from the tracker read and this phone
-  function renderYields() {
-    var sp = {}, list = [];
-    alertBatches().forEach(function (info) {
-      var s = batchSum(info.batch, info.bags || 0), name = shortSpecies(info.species) || 'Species not known';
-      if (!s.grams) return;
-      list.push({ id: info.batch, species: name, inoc: info.inoc || '', s: s });
-      var x = sp[name] = sp[name] || { grams: 0, batches: 0, harvested: 0 };
-      x.grams += s.grams; x.batches++; x.harvested += s.harvested;
-    });
-    if (!list.length) {
-      $('#yields').innerHTML = '<div class="card"><div class="empty"><b>No harvests yet</b>Yields show here once harvest weights are logged.</div></div>';
-      return;
-    }
-    var names = Object.keys(sp).sort(function (a, b) { return sp[b].grams - sp[a].grams; }), max = sp[names[0]].grams;
-    list.sort(function (a, b) { return a.inoc < b.inoc ? 1 : a.inoc > b.inoc ? -1 : 0; });
-    $('#yields').innerHTML = '<div class="card"><div class="card-h"><h2>Yield by species</h2><span class="meta">last ' + ALERT.windowDays + ' days</span></div>' +
-      names.map(function (n) {
-        var x = sp[n];
-        return '<div class="yrow"><div class="row"><b>' + esc(n) + '</b><span class="fit">' + esc(kg(x.grams)) + '</span></div>' +
-          '<div class="ybar"><i style="width:' + Math.max(2, 100 * x.grams / max) + '%"></i></div>' +
-          '<div class="hint">' + x.batches + ' batch' + (x.batches === 1 ? '' : 'es') + ' - ' + esc(grams1(x.grams / x.harvested)) + ' per harvested bag</div></div>';
-      }).join('') + '</div>' +
-      '<div class="card list"><div class="card-h"><h2>Yield by batch</h2><span class="meta">' + list.length + '</span></div><div class="rows">' +
-      list.map(function (y) {
-        return row({ title: y.id, sub: esc(y.species + (y.inoc ? ' - inoculated ' + fmtDate(y.inoc) : '')),
-                     end: '<b>' + esc(kg(y.s.grams)) + '</b>' + y.s.harvested + ' bag' + (y.s.harvested === 1 ? '' : 's'), attr: 'data-sbatch="' + esc(y.id) + '"', chev: true });
-      }).join('') + '</div></div>';
+
+  // ---------- Data: yield, biological efficiency and contamination ----------
+  // Read-only: substrate batches from the tracker overview (180 days back) and this phone, agar / LC / spawn from their tracker
+  // reads. Only batches inoculated in the period picked count (cfg.statDays). A bag, jar or plate is lost when it is discarded
+  // for any reason but "Finished" (substrate) or "Used up" (cultures); contamination is the losses whose reason starts "Contam".
+  // Loss reasons in the order they are drawn, each with its own colour (app.css .l-*)
+  var LOSSES = [['green', 'Green mould'], ['bact', 'Bacterial'], ['cobweb', 'Cobweb'], ['contam', 'Other contamination'],
+                ['stall', 'Stall, no growth'], ['other', 'Other']];
+  function lossOf(reason) {
+    var r = String(reason || '').trim();
+    if (!r || /^(finished|used up)/i.test(r)) return '';
+    if (/^contam/i.test(r)) return /green/i.test(r) ? 'green' : /bacter/i.test(r) ? 'bact' : /cobweb/i.test(r) ? 'cobweb' : 'contam';
+    return /^stall|no growth/i.test(r) ? 'stall' : 'other';
   }
+  function isContam(k) { return k === 'green' || k === 'bact' || k === 'cobweb' || k === 'contam'; }
+  // a contamination rate (%) -> [colour, icon, word]: up to 5% low, up to 15% watch, above that high
+  var RATE_LOW = 5, RATE_HIGH = 15;
+  function rateLook(r) { return r == null ? ['grey', 'check', ''] : r <= RATE_LOW ? ['green', 'check', 'Low'] : r <= RATE_HIGH ? ['amber', 'alert', 'Watch'] : ['red', 'x', 'High']; }
+  function rateTag(look) { return '<span class="pill st ' + look[0] + '">' + ic(look[1]) + esc(look[2]) + '</span>'; }
+  function pct(x) { return x == null || !isFinite(x) ? '-' : (x > 0 && x < 10 ? Math.round(x * 10) / 10 : Math.round(x)) + '%'; }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many || one + 's'); }
+  function inPeriod(iso) { var d = daysSince(iso); return d != null && d <= cfg.statDays; }
+  function byInocDesc(a, b) { return a.inoc < b.inoc ? 1 : a.inoc > b.inoc ? -1 : 0; }
+  // substrate weight per bag from Settings > Species defaults, for a batch with none in the tracker
+  function speciesWeight(species) {
+    var n = shortSpecies(species).toLowerCase();
+    var d = MQDefaults.load().species.filter(function (x) { return shortSpecies(x.name).toLowerCase() === n; })[0];
+    return d ? Number(d.weight) || 0 : 0;
+  }
+  // the share of the label weight that is dry substrate
+  function dryShare() { return cfg.beBasis === 'dry' ? 1 : Math.min(1, Math.max(0.05, 1 - cfg.water / 100)); }
+  // a substrate batch's spawn: the spawn batch when its Spawn Source names one, else the text before " - ", "," or "("
+  function spawnKey(text) {
+    var ref = refIn(text);
+    if (ref) return { key: batchOf(ref), ref: batchOf(ref) };
+    return { key: String(text || '').split(/\s+-\s+|,|\(/)[0].trim() || 'Not recorded', ref: '' };
+  }
+  // the LC batch a culture goes back to: the nearest LC in its lineage, '' when there is none
+  function lcOf(ref) {
+    if (!ref) return '';
+    if (kindOf(ref) === 'LC') return batchOf(ref);
+    var lc = '';
+    ancestors(batchOf(ref)).forEach(function (a) { if (a.ref && kindOf(a.ref) === 'LC') lc = batchOf(a.ref); });
+    return lc;
+  }
+  function addLoss(to, from) {
+    Object.keys(from.lost).forEach(function (k) { to.lost[k] = (to.lost[k] || 0) + from.lost[k]; });
+    to.lostN += from.lostN; to.contamN += from.contamN;
+  }
+  function yieldTally(name) {
+    return { name: name, batches: 0, bags: 0, harvested: 0, grams: 0, f2: 0, flush: [0, 0, 0], lost: {}, lostN: 0, contamN: 0, beG: 0, beDry: 0, w: {} };
+  }
+  function lossTally(key, ref) { return { key: key, ref: ref || '', batches: 0, bags: 0, lost: {}, lostN: 0, contamN: 0, species: {}, spawn: {} }; }
+
+  // every figure on the Data page, for the period picked
+  function statsData() {
+    var dry = dryShare(), D = yieldTally('All');
+    D.list = []; D.species = {}; D.spawn = {}; D.lc = {}; D.bestBag = null; D.bestCut = null; D.wFrom = { tracker: 0, species: 0, none: 0 };
+    alertBatches().forEach(function (info) {
+      var n = Number(info.bags) || 0;
+      if (!n || !inPeriod(info.inoc)) return;
+      var sp = shortSpecies(info.species) || 'Species not known';
+      var w = Number(info.weight) || Number((batches[info.batch] || {}).weight) || 0, from = 'tracker';
+      if (!w) { w = speciesWeight(info.species); from = w ? 'species' : 'none'; }
+      var B = yieldTally(sp);
+      B.id = info.batch; B.inoc = info.inoc || ''; B.bags = n; B.be = null;
+      bagIds(info.batch, n).forEach(function (bag) {
+        var st = bagState(bag), g = 0, second = false;
+        st.harvests.forEach(function (x) {
+          var gr = Number(x.grams) || 0, f = Math.min(3, Math.max(1, Number(x.flush) || 1));
+          g += gr; B.flush[f - 1] += gr;
+          if (f === 2) second = true;
+          if (gr && (!D.bestCut || gr > D.bestCut.g)) D.bestCut = { bag: bag, g: gr, flush: Number(x.flush) || 1, ts: x.ts };
+        });
+        if (g) { B.harvested++; B.grams += g; if (!D.bestBag || g > D.bestBag.g) D.bestBag = { bag: bag, g: g, n: st.harvests.length, species: sp }; }
+        if (second) B.f2++;
+        var k = st.discard ? lossOf(st.discard.reason) : '';
+        if (k) { B.lost[k] = (B.lost[k] || 0) + 1; B.lostN++; if (isContam(k)) B.contamN++; }
+      });
+      if (w && B.harvested) { B.beG = B.grams; B.beDry = w * dry * B.harvested; B.be = 100 * B.beG / B.beDry; B.w[w] = 1; }
+      if (B.harvested) D.wFrom[from]++;
+      D.list.push(B);
+      [D, D.species[sp] || (D.species[sp] = yieldTally(sp))].forEach(function (T) {
+        T.batches++; T.bags += n; T.harvested += B.harvested; T.grams += B.grams; T.f2 += B.f2; T.beG += B.beG; T.beDry += B.beDry;
+        for (var i = 0; i < 3; i++) T.flush[i] += B.flush[i];
+        Object.keys(B.w).forEach(function (x) { T.w[x] = 1; });
+        addLoss(T, B);
+      });
+      // contamination by the spawn it was made with, and by the LC that spawn goes back to
+      var sk = spawnKey(info.spawn), lk = lcOf(sk.ref);
+      var G = D.spawn[sk.key] || (D.spawn[sk.key] = lossTally(sk.key, sk.ref)), L = D.lc[lk] || (D.lc[lk] = lossTally(lk, lk));
+      [G, L].forEach(function (T) { T.batches++; T.bags += n; T.species[sp] = 1; addLoss(T, B); });
+      if (sk.ref) L.spawn[sk.ref] = 1;
+    });
+    // each stage: plates, jars and bags started in the period, then the substrate bags above
+    D.stages = CULT_KINDS.map(function (k) {
+      var s = lossTally(k);
+      cultBatches(k).forEach(function (b) {
+        if (!inPeriod(b.inoc) || (batches[b.batch] && batches[b.batch].status === 'missing')) return;
+        s.batches++;
+        unitIds(b.batch, Number(b.bags) || 0).forEach(function (u) {
+          var st = unitStatus(u), key = st.gone ? lossOf(st.gone.reason) : '';
+          s.bags++;
+          if (key) { s.lost[key] = (s.lost[key] || 0) + 1; s.lostN++; if (isContam(key)) s.contamN++; }
+        });
+      });
+      return s;
+    });
+    var sub = lossTally('SUB');
+    sub.bags = D.bags; sub.batches = D.batches; addLoss(sub, D);
+    D.stages.push(sub);
+    return D;
+  }
+
+  // the most common contamination in a tally: "mostly green mould"
+  function mostly(t) {
+    var top = '', n = 0;
+    LOSSES.forEach(function (l) { if (isContam(l[0]) && (t.lost[l[0]] || 0) > n) { n = t.lost[l[0]]; top = l[1]; } });
+    return top ? 'mostly ' + top.toLowerCase() : '';
+  }
+  // the smallest round scale (%) that holds the largest rate of a list; never under 20% so the High line (15%) is always
+  // on the track and a long bar always means a high rate
+  function rateScale(max) { var s = [20, 30, 50, 100]; for (var i = 0; i < s.length; i++) if (max <= s[i]) return s[i]; return 100; }
+  // a bar from the baseline in parts [[value, class, title]]; its length is the parts' total against max
+  function barHtml(parts, max, label) {
+    var tot = 0;
+    parts.forEach(function (p) { tot += p[0]; });
+    if (!(tot > 0 && max > 0)) return '<div class="track"></div>';
+    return '<div class="track" role="img" aria-label="' + esc(label) + '"><span class="bar" style="width:' + Math.max(1, Math.min(100, 100 * tot / max)).toFixed(1) + '%">' +
+      parts.filter(function (p) { return p[0] > 0; }).map(function (p) { return '<i class="' + p[1] + '" style="flex-grow:' + p[0] + '" title="' + esc(p[2]) + '"></i>'; }).join('') +
+      '</span></div>';
+  }
+  // a rate against its section's scale, filled in the colour of how bad it is; the track is a light step of that colour
+  function meterHtml(rate, scale, label) {
+    var w = rate > 0 ? Math.max(1.5, Math.min(100, 100 * rate / scale)).toFixed(1) : 0;
+    return '<div class="meter ' + rateLook(rate)[0] + '" role="img" aria-label="' + esc(label) + '" title="' + esc(label) + '"><i style="width:' + w + '%"></i></div>';
+  }
+  // a name and its figure over a bar, with a line under it; attr makes it tappable
+  function mrow(name, fig, bar, sub, attr) {
+    return '<div class="mrow' + (attr ? ' tap' : '') + '"' + (attr ? ' ' + attr : '') + '><div class="mh"><b>' + name + '</b><span class="fig">' + fig + '</span></div>' +
+      bar + (sub ? '<div class="ms">' + sub + '</div>' : '') + '</div>';
+  }
+  function keyHtml(list) {   // [[class, name, count or null]]
+    return '<div class="keys">' + list.map(function (k) { return '<span><i class="' + k[0] + '"></i>' + esc(k[1]) + (k[2] != null ? ' <b>' + k[2] + '</b>' : '') + '</span>'; }).join('') + '</div>';
+  }
+  function kpi(icon, tone, label, value, sub, after) {
+    return '<div class="kpi"><div class="k"><span class="ic ' + tone + '">' + ic(icon) + '</span>' + esc(label) + '</div>' +
+      '<div class="v">' + esc(value) + (after || '') + '</div><div class="s">' + esc(sub) + '</div></div>';
+  }
+  function segBtn(attrs, on, text) { return '<button ' + attrs + ' aria-pressed="' + on + '"' + (on ? ' class="on"' : '') + '>' + esc(text) + '</button>'; }
+  // one cut of the contamination: [{name (html), n (units), t (tally), unit, sub, attr}]; worst first unless keepOrder
+  function rateRows(title, list, keepOrder) {
+    if (!list.length) return '';
+    var top = 0, cap = keepOrder ? list.length : 8;
+    list.forEach(function (r) { r.rate = r.n ? 100 * r.t.contamN / r.n : null; top = Math.max(top, r.rate || 0); });
+    if (!keepOrder) list.sort(function (a, b) { return (b.rate || 0) - (a.rate || 0) || b.n - a.n; });
+    var scale = rateScale(top);
+    return '<div class="subh">' + esc(title) + '<span>bar 0-' + scale + '%</span></div><div class="rows">' + list.slice(0, cap).map(function (r) {
+      var look = rateLook(r.rate), word = r.n ? r.t.contamN + ' of ' + plural(r.n, r.unit) + ' contaminated' : 'none started in this period';
+      return mrow(r.name, esc(pct(r.rate)) + (look[0] === 'amber' || look[0] === 'red' ? rateTag(look) : ''), meterHtml(r.rate, scale, word),
+                  esc([r.sub, word, mostly(r.t)].filter(Boolean).join(', ')), r.attr);
+    }).join('') + (list.length > cap ? noneRow((list.length - cap) + ' more, with lower rates') : '') + '</div>';
+  }
+
+  function renderStats() {
+    var el = $('#stats');
+    if (!el || (document.activeElement && document.activeElement.id === 'waterPct')) return;   // the water % is being typed
+    var D = statsData(), dry = dryShare(), tableOpen = !!el.querySelector('details.tview[open]');
+    var avg = D.harvested ? D.grams / D.harvested : null, be = D.beDry ? 100 * D.beG / D.beDry : null, cr = D.bags ? 100 * D.contamN / D.bags : null;
+    var names = Object.keys(D.species).sort(function (a, b) { return D.species[b].grams - D.species[a].grams || (a < b ? -1 : 1); });
+    var look = rateLook(cr), h = '';
+
+    // the period: one row above everything it changes
+    h += '<div class="filters"><div class="seg" role="group" aria-label="Period">' + [30, 90, 180].map(function (d) {
+      return segBtn('data-act="statDays" data-days="' + d + '"', cfg.statDays === d, d + ' days');
+    }).join('') + '</div><span class="hint">Batches inoculated in the last ' + cfg.statDays + ' days</span></div>';
+    if (overviewOld) h += '<div class="note red">The tracker script is an older version, so only batches on this phone are counted. Redeploy the script.</div>';
+
+    // headline figures
+    h += '<div class="kpis">' +
+      kpi('harvest', 'green', 'Harvested', D.grams ? kg(D.grams) : '0 g', D.harvested ? 'from ' + plural(D.harvested, 'bag') : 'nothing logged yet') +
+      kpi('block', 'blue', 'Per harvested bag', avg ? grams1(avg) : '-', plural(D.batches, 'batch', 'batches') + ', ' + plural(D.bags, 'bag')) +
+      kpi('sprout', 'teal', 'Biological efficiency', pct(be), cfg.beBasis === 'dry' ? 'labels give the dry weight' : 'dry = ' + Math.round(dry * 100) + '% of the label weight') +
+      kpi('bin', look[0], 'Contamination', pct(cr), D.bags ? D.contamN + ' of ' + plural(D.bags, 'bag') : 'no bags yet', look[2] ? rateTag(look) : '') +
+      '</div>';
+
+    // yield by species, split by flush, then the best so far
+    var maxG = 0, FL = ['Flush 1', 'Flush 2', 'Flush 3 and later'];
+    names.forEach(function (n) { maxG = Math.max(maxG, D.species[n].grams); });
+    h += '<div class="card list"><div class="card-h"><h2>Yield by species</h2><span class="meta">' + esc(kg(D.grams)) + '</span></div>';
+    if (!D.batches) h += '<div class="empty"><b>No substrate batches</b>None inoculated in the last ' + cfg.statDays + ' days.</div>';
+    else {
+      if (D.flush[1] || D.flush[2]) h += '<div class="pad">' + keyHtml(FL.slice(0, D.flush[2] ? 3 : 2).map(function (f, i) { return ['fl' + (i + 1), f, null]; })) + '</div>';
+      h += '<div class="rows">' + names.map(function (n) {
+        var x = D.species[n];
+        var sub = x.grams ? [plural(x.batches, 'batch', 'batches'), grams1(x.grams / x.harvested) + ' per harvested bag',
+                             x.f2 ? 'flush 2 avg ' + grams1(x.flush[1] / x.f2) + ' (' + plural(x.f2, 'bag') + ')' : '']
+                          : [plural(x.batches, 'batch', 'batches'), plural(x.bags, 'bag'), 'no harvest logged yet'];
+        return mrow(esc(n), esc(x.grams ? kg(x.grams) : '-'),
+          barHtml(x.flush.map(function (g, i) { return [g, 'fl' + (i + 1), FL[i] + ': ' + kg(g)]; }), maxG, n + ': ' + kg(x.grams)),
+          esc(sub.filter(Boolean).join(', ')));
+      }).join('') + '</div>';
+      var best = D.list.filter(function (b) { return b.harvested >= 2; });   // one lucky bag does not make the best batch
+      if (!best.length) best = D.list.filter(function (b) { return b.harvested; });
+      best.sort(function (a, b) { return b.grams / b.harvested - a.grams / a.harvested; });
+      if (D.bestBag) h += '<div class="subh">Best so far</div><div class="rows">' +
+        row({ title: 'Best bag: ' + kg(D.bestBag.g), sub: esc(D.bestBag.bag + ', ' + D.bestBag.species + ', ' + plural(D.bestBag.n, 'harvest')),
+              icon: 'harvest', tone: 'green', attr: 'data-bag="' + esc(D.bestBag.bag) + '"', chev: true }) +
+        (best[0] ? row({ title: 'Best batch: ' + grams1(best[0].grams / best[0].harvested) + ' per bag',
+              sub: esc(best[0].id + ', ' + best[0].name + ', ' + best[0].harvested + ' of ' + best[0].bags + ' bags harvested'),
+              icon: 'block', tone: 'blue', attr: 'data-sbatch="' + esc(best[0].id) + '"', chev: true }) : '') +
+        (D.bestCut && !(D.bestCut.bag === D.bestBag.bag && D.bestBag.n === 1) ? row({ title: 'Biggest single harvest: ' + grams1(D.bestCut.g),
+              sub: esc(D.bestCut.bag + ', flush ' + D.bestCut.flush + ', ' + fmtDate(D.bestCut.ts)), icon: 'sprout', tone: 'teal',
+              attr: 'data-bag="' + esc(D.bestCut.bag) + '"', chev: true }) : '') + '</div>';
+    }
+    h += '</div>';
+
+    // biological efficiency: fresh weight per dry substrate, and what the dry weight is worked out from
+    var beRows = names.filter(function (n) { return D.species[n].beDry > 0; }).map(function (n) {
+      var x = D.species[n];
+      return { n: n, x: x, be: 100 * x.beG / x.beDry };
+    }).sort(function (a, b) { return b.be - a.be; });
+    var beTop = 100;
+    beRows.forEach(function (r) { beTop = Math.max(beTop, Math.ceil(r.be / 25) * 25); });
+    var srcs = [D.wFrom.tracker ? plural(D.wFrom.tracker, 'batch', 'batches') + ' from the tracker' : '',
+                D.wFrom.species ? plural(D.wFrom.species, 'batch', 'batches') + ' from the species default in Settings' : ''].filter(Boolean);
+    var oldW = !!(overview && overview.batches.length && !overview.batches.some(function (b) { return 'weight' in b; }));
+    h += '<div class="card list"><div class="card-h"><h2>Biological efficiency</h2><span class="meta">' + esc(pct(be)) + '</span></div>' +
+      '<div class="pad muted">Grams of fresh mushrooms per 100 g of dry substrate, in the bags harvested.</div>' +
+      (beRows.length ? '<div class="subh">By species<span>bar 0-' + beTop + '%</span></div><div class="rows">' + beRows.map(function (r) {
+        var ws = Object.keys(r.x.w), w = ws.length === 1 ? +ws[0] : 0;
+        return mrow(esc(r.n), esc(pct(r.be)), barHtml([[r.be, 'be', r.n + ': ' + pct(r.be)]], beTop, r.n + ': ' + pct(r.be)),
+          esc([w ? kg(w) + ' bags, ' + kg(w * dry) + ' dry' : 'bags of different weights', grams1(r.x.grams / r.x.harvested) + ' fresh per harvested bag'].join(', ')));
+      }).join('') + '</div>' : noneRow('No harvested bags with a substrate weight in this period.')) +
+      '<div class="subh">Substrate weight on the labels</div><div class="pad basis">' +
+      '<div class="seg" role="group" aria-label="The substrate weight on the labels is">' +
+        segBtn('data-act="beBasis" data-basis="wet"', cfg.beBasis === 'wet', 'Wet, water added') +
+        segBtn('data-act="beBasis" data-basis="dry"', cfg.beBasis === 'dry', 'Dry, before water') + '</div>' +
+      (cfg.beBasis === 'wet' ? '<label class="inl">Water in the wet mix<input type="number" id="waterPct" inputmode="numeric" min="0" max="90" step="1" value="' + cfg.water + '">%</label>' : '') +
+      '<div class="hint">' + esc((cfg.beBasis === 'wet' ? 'Dry substrate = label weight × ' + Math.round(dry * 100) + '%. ' : 'Dry substrate = label weight. ') +
+        (srcs.length ? 'Bag weight: ' + srcs.join(', ') + '. ' : '') +
+        (D.wFrom.none ? plural(D.wFrom.none, 'batch', 'batches') + ' left out: no weight. ' : '') +
+        (oldW ? 'Redeploy the tracker script to read each batch\'s own weight.' : '')) + '</div></div></div>';
+
+    // contamination: what the lost bags died of, then the rate by species, spawn, LC and stage
+    var stall = D.lost.stall || 0, other = D.lost.other || 0, parts = LOSSES.filter(function (l) { return D.lost[l[0]]; });
+    h += '<div class="card list"><div class="card-h"><h2>Contamination</h2><span class="meta">' + esc(D.contamN + ' of ' + plural(D.bags, 'bag')) + '</span></div>';
+    if (D.lostN) h += '<div class="pad"><div class="muted">' + esc(plural(D.lostN, 'substrate bag') + ' lost: ' +
+        [D.contamN ? D.contamN + ' to contamination' : '', stall ? stall + ' stalled' : '', other ? other + ' for other reasons' : ''].filter(Boolean).join(', ') + '.') + '</div>' +
+      '<div class="tall" role="img" aria-label="' + esc('Lost bags by reason: ' + parts.map(function (l) { return l[1] + ' ' + D.lost[l[0]]; }).join(', ')) + '">' +
+      parts.map(function (l) {
+        var v = D.lost[l[0]], share = Math.round(100 * v / D.lostN);
+        return '<i class="l-' + l[0] + '" style="flex-grow:' + v + '" title="' + esc(l[1] + ': ' + plural(v, 'bag') + ', ' + share + '%') + '"><span>' + share + '%</span></i>';
+      }).join('') + '</div>' + keyHtml(parts.map(function (l) { return ['l-' + l[0], l[1], D.lost[l[0]]]; })) + '</div>';
+    else h += '<div class="pad muted">' + (D.bags ? 'No substrate bags lost in this period.' : 'No substrate batches in this period.') + '</div>';
+    h += rateRows('By species', names.map(function (n) { var x = D.species[n]; return { name: esc(n), n: x.bags, t: x, unit: 'bag', sub: plural(x.batches, 'batch', 'batches') }; }));
+    h += rateRows('By spawn', Object.keys(D.spawn).map(function (k) {
+      var G = D.spawn[k];
+      return { name: esc(k), n: G.bags, t: G, unit: 'bag', sub: Object.keys(G.species).join(', '), attr: G.ref ? 'data-cbatch="' + esc(G.ref) + '"' : '' };
+    }));
+    h += rateRows('Traced back to the LC', Object.keys(D.lc).map(function (k) {
+      var L = D.lc[k], ns = Object.keys(L.spawn).length;
+      return { name: esc(k || 'Not traced to an LC'), n: L.bags, t: L, unit: 'bag',
+               sub: k ? plural(ns, 'spawn batch', 'spawn batches') + ' into ' + plural(L.batches, 'substrate batch', 'substrate batches') : 'spawn not in the tracker, or made without an LC',
+               attr: k ? 'data-cbatch="' + esc(k) + '"' : '' };
+    }));
+    var STAGE = { AG: ['Agar plates', 'plate'], LC: ['LC jars', 'jar'], SP: ['Spawn bags', 'bag'], SUB: ['Substrate bags', 'bag'] };
+    h += rateRows('By stage', D.stages.map(function (s) {
+      var S = STAGE[s.key];
+      return { name: esc(S[0]), n: s.bags, t: s, unit: S[1], sub: s.key !== 'SUB' && !cult[s.key] && !s.bags ? 'not read from the tracker yet' : '',
+               attr: s.key === 'SUB' ? 'data-act="sub"' : 'data-act="cult" data-kind="' + s.key + '"' };
+    }), true);
+    h += '<div class="pad ratekey">' + rateTag(rateLook(0)) + '<span>up to ' + RATE_LOW + '%</span>' + rateTag(rateLook(RATE_HIGH)) + '<span>up to ' + RATE_HIGH + '%</span>' +
+      rateTag(rateLook(100)) + '<span>above</span><div class="hint">The rates count discards for contamination only. Stalled and other losses are in the bar at the top; ' +
+      'finished bags and used-up jars are not losses.</div></div></div>';
+
+    // every batch with a harvest, newest first
+    var withH = D.list.filter(function (b) { return b.grams; }).sort(byInocDesc);
+    if (withH.length) h += '<div class="card list"><div class="card-h"><h2>Yield by batch</h2><span class="meta">' + withH.length + '</span></div><div class="rows">' +
+      withH.map(function (b) {
+        return row({ title: b.id, sub: esc([b.name, b.inoc ? 'inoculated ' + fmtDate(b.inoc) : '', b.harvested + ' of ' + b.bags + ' bags harvested', b.contamN ? b.contamN + ' contaminated' : ''].filter(Boolean).join(', ')),
+                     end: '<b>' + esc(kg(b.grams)) + '</b>' + (b.be != null ? 'BE ' + esc(pct(b.be)) : ''), attr: 'data-sbatch="' + esc(b.id) + '"', chev: true });
+      }).join('') + '</div></div>';
+
+    // the same figures as a table
+    if (D.list.length) {
+      var cells = function (tag, a) { return '<tr>' + a.map(function (x) { return '<' + tag + '>' + esc(x) + '</' + tag + '>'; }).join('') + '</tr>'; };
+      var nums = function (x, b) { return [x.bags, x.harvested, kg(x.grams), x.harvested ? grams1(x.grams / x.harvested) : '-', pct(b), pct(x.bags ? 100 * x.contamN / x.bags : null), x.lostN]; };
+      var head = ['Bags', 'Harvested', 'Yield', 'Per bag', 'BE', 'Contam.', 'Lost'];
+      h += '<details class="card tview"><summary>' + ic('right') + 'All the figures as a table</summary><div class="tscroll">' +
+        '<table class="nums"><thead>' + cells('th', ['Species'].concat(head)) + '</thead><tbody>' +
+        names.map(function (n) { var x = D.species[n]; return cells('td', [n].concat(nums(x, x.beDry ? 100 * x.beG / x.beDry : null))); }).join('') +
+        cells('td', ['All'].concat(nums(D, be))).replace('<tr>', '<tr class="tot">') + '</tbody></table>' +
+        '<table class="nums"><thead>' + cells('th', ['Batch'].concat(head)) + '</thead><tbody>' +
+        D.list.slice().sort(byInocDesc).map(function (b) { return cells('td', [b.id].concat(nums(b, b.be))); }).join('') + '</tbody></table></div></details>';
+    }
+    h += '<button class="btn line small" data-act="statRefresh">' + ic('refresh') + 'Check tracker again</button>' +
+         '<div class="hint center" style="margin-top:8px">' + esc(readText()) + '.</div>';
+
+    el.className = 'dash' + (overviewBusy || CULT_KINDS.some(function (k) { return cultBusy[k]; }) ? ' busy' : '');
+    el.innerHTML = h;
+    var tv = el.querySelector('details.tview');
+    if (tv && tableOpen) tv.open = true;
+    // a share too wide for its block is left out of it (the key and the table have every count)
+    [].forEach.call(el.querySelectorAll('.tall span'), function (s) { if (s.offsetWidth + 12 > s.parentNode.clientWidth) s.hidden = true; });
+  }
+
   // ---------- species defaults (used by the Labels page; defaults.js) ----------
   function opts(list, cur, names) {
     return list.map(function (v, i) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(names ? names[i] : v) + '</option>'; }).join('');
@@ -918,7 +1214,7 @@
   var CULT_KINDS = ['AG', 'LC', 'SP'];   // in the order a culture goes through them
   // what the tracker last said, per kind: {at, batches: [...], bags: {batch: {unit: {log: [...]}}}}
   var cult = { AG: load('mq_agar', null), LC: load('mq_lc', null), SP: load('mq_spawn', null) }, cultBusy = {}, cultOld = {};
-  var curKind = 'LC', currentCultBatch = null, unitFrom = 'list';   // unitFrom: scan / alerts / home / list (its batch)
+  var curKind = 'LC', currentCultBatch = null, unitFrom = 'list', cultBack = '';   // cultBack 'data': the batch was opened from Data   // unitFrom: scan / alerts / home / list (its batch)
 
   function applyCult(k) {
     if (!cult[k]) return;
@@ -939,12 +1235,13 @@
         save(KINDS[k].store, cult[k]); applyCult(k); rerenderCult(k);
         if (loud) toast('Tracker read');
       })
-      .catch(function () { cultBusy[k] = false; if (loud) toast('Could not reach the tracker'); });
+      .catch(function () { cultBusy[k] = false; if (onView('data')) renderData(); if (loud) toast('Could not reach the tracker'); });
   }
   function rerenderCult(k) {
     if (onView('cult') && curKind === k) renderCult();
     else if (onView('cultbatch') && currentCultBatch && !editing('cultbatch')) showCultBatch(currentCultBatch);   // lineage may name the other kind
     else if (onView('home')) renderCultTiles();
+    else if (onView('data')) renderData();   // stats: culture stages and the LC each spawn came from
     refreshAlerts();   // Today lists spawn bags and LC jars
   }
   // every batch of a kind known here: tracker first, then any only on this phone
@@ -1175,7 +1472,7 @@
         stageBar(n, CULT_NAMES) +
         (latest ? '<div class="hint" style="margin-top:8px">Last update ' + esc(fmtDate(latest.ts)) + ': ' + esc(lastText(latest)) + '</div>' : '') + '</div>';
     }).join('');
-    var h = backBtn('data-act="home"', 'Home') +
+    var h = (listFrom === 'data' ? backBtn('data-act="batches"', 'Data') : backBtn('data-act="home"', 'Home')) +
       pageHead(K.name, esc(list.length ? tot.active + ' ' + K.unit + (tot.active === 1 ? '' : 's') + ' active, ' + tot.ready + ' ready' : 'No batches yet'),
                '<button class="btn small fit" data-act="cultNew">' + ic('plus') + 'New batch</button>');
     if (cultOld[k]) h += '<div class="note red">The tracker script is an older version without ' + K.name + '. Redeploy it, then tap Check tracker again.</div>';
@@ -1203,7 +1500,7 @@
         (b.spawn ? '<div class="muted">Spawn: ' + linkIds(b.spawn) + '</div>' : '') +
         stageBar(s.n, SUB_NAMES) + (next ? '<div class="hint" style="margin-top:8px">' + esc(next) + '</div>' : '') + '</div>';
     }).join('');
-    var h = backBtn('data-act="home"', 'Home') +
+    var h = (listFrom === 'data' ? backBtn('data-act="batches"', 'Data') : backBtn('data-act="home"', 'Home')) +
       pageHead('Substrate', esc(list.length ? grow + ' bag' + (grow === 1 ? '' : 's') + ' incubating, ' + g.fruiting + ' fruiting' : 'No batches yet'),
                '<a class="btn small fit" href="labels.html">' + ic('plus') + 'New batch</a>') +
       '<div class="card"><div class="stats" style="margin-top:0"><div><b>' + g.batches + '</b><span>Batches</span></div><div><b>' + g.fruiting + '</b><span>Bags fruiting</span></div>' +
@@ -1268,7 +1565,7 @@
     });
     var status = batches[id] ? batches[id].status : 'ok';
     var top = status !== 'ok' ? statusPill(status) : !units.length ? '' : !active ? pill('Finished', '') : ready === active ? pill('Ready', 'green') : pill('Growing', 'blue');
-    var h = backBtn('data-act="cultList"', K.name) + batchNotes(id, status, 'Add it under ' + K.name + ' > New batch.') +
+    var h = (cultBack === 'data' ? backBtn('data-act="batches"', 'Data') : backBtn('data-act="cultList"', K.name)) + batchNotes(id, status, 'Add it under ' + K.name + ' > New batch.') +
       '<div class="card"><div class="idrow"><p class="bigid">' + esc(id) + '</p>' + top + '</div>' + headHtml(id) +
       '<div class="muted">' + esc(cultLine(b, k, null)) + '</div>' + stageBar(n, CULT_NAMES) + dl(cultCells(b, k, null, !active || ready === active)) + '</div>' +
       '<div class="card list"><div class="card-h"><h2>' + K.Unit + 's</h2><span class="meta">' + active + ' active</span></div><div class="rows">' +
@@ -1754,6 +2051,7 @@
   document.addEventListener('click', function (ev) {
     var t = ev.target.closest('[data-act],[data-tab],[data-reason],[data-batch],[data-bag],[data-abag],[data-pick],[data-cbatch],[data-unit],[data-sbatch],[data-todo]');
     if (!t) return;
+    if (onView('data') && !t.dataset.tab) dataAt = $('main').scrollTop;   // leaving Data for a row: its back link returns here
     if (t.dataset.todo) {   // a line of the board: its list on the Today screen
       if (!onView('alerts')) show('alerts');
       var card = document.getElementById('todo-' + t.dataset.todo);
@@ -1765,7 +2063,10 @@
       var need = document.querySelector('[data-need="' + t.dataset.pick + '"]'); if (need) need.disabled = false;
       return;
     }
-    if (t.dataset.cbatch) return openRef(t.dataset.cbatch);    // agar / LC / spawn batch (list card, back link, lineage)
+    if (t.dataset.cbatch) {   // agar / LC / spawn batch (list card, back link, lineage, Data); opened from Data, its back link goes there
+      cultBack = onView('data') ? 'data' : onView('cultbatch') || onView('unit') ? cultBack : '';
+      return openRef(t.dataset.cbatch);
+    }
     if (t.dataset.unit) return openRef(t.dataset.unit);        // LC jar / spawn bag
     if (t.dataset.sbatch) return openSubstrateBatch(t.dataset.sbatch);
     if (t.dataset.tab) return show(t.dataset.tab);
@@ -1776,18 +2077,24 @@
     }
     if (t.dataset.abag) { var list = t.closest('[id^="todo-"]'); todoAt = list ? list.id : ''; return openAlertBag(t.dataset.abag); }
     if (t.dataset.batch) return showBatch(t.dataset.batch);
-    if (t.dataset.bag) return showBag(t.dataset.bag, onView('batches') ? 'batch' : onView('home') ? 'home' : '');
+    if (t.dataset.bag) {
+      if (onView('data') && !isCulture(t.dataset.bag)) takeSubstrateBatch(batchOf(t.dataset.bag));   // a Data stat can be for a tracker-only batch
+      return showBag(t.dataset.bag, onView('batches') ? 'batch' : onView('home') ? 'home' : onView('data') ? 'data' : '');
+    }
 
     var act = t.dataset.act;
     if (act === 'scan') return show('scan');
     if (act === 'today') return backToToday();
-    if (act === 'cult') { curKind = KINDS[t.dataset.kind] ? t.dataset.kind : 'LC'; return show('cult'); }
+    if (act === 'cult') { curKind = KINDS[t.dataset.kind] ? t.dataset.kind : 'LC'; if (onView('data')) listFrom = 'data'; return show('cult'); }
     if (act === 'cultList') return show('cult');
     if (act === 'cultNew') return CULT_FORM[curKind]('new');
     if (act === 'cultEdit' || act === 'cultDup') return CULT_FORM[kindOf(currentCultBatch)](act === 'cultEdit' ? 'edit' : 'dup', currentCultBatch);
     if (act === 'cultSave') return CULT_SAVE[curKind]();
-    if (act === 'sub') return show('sub');
+    if (act === 'sub') { if (onView('data')) listFrom = 'data'; return show('sub'); }
     if (act === 'subRefresh') return loadOverview(true);
+    if (act === 'statDays') { cfg.statDays = [30, 90, 180].indexOf(+t.dataset.days) >= 0 ? +t.dataset.days : 180; save('mq_cfg', cfg); return renderStats(); }
+    if (act === 'beBasis') { cfg.beBasis = t.dataset.basis === 'dry' ? 'dry' : 'wet'; save('mq_cfg', cfg); return renderStats(); }
+    if (act === 'statRefresh') { loadOverview(true); CULT_KINDS.forEach(function (k) { loadCult(k); }); return renderStats(); }
     if (act === 'cultRefresh') return loadCult(curKind, true);
     if (act === 'cultDelete') return deleteCult(currentCultBatch);
     if (act === 'printTab') { if (MQPrint.open(true)) ev.preventDefault(); return; }   // Home > Print: switch to the Print tab (the link itself if that fails)
@@ -1829,7 +2136,7 @@
       return afterUnitAction(currentBag);
     }
     if (act === 'home') return show('home');
-    if (act === 'batches') return show('data');
+    if (act === 'batches') return backToData();
     if (act === 'saveFruiting') {
       addEvent({ bag: currentBag, type: 'fruiting' });
       toast(currentBag + ' sent to fruiting');
@@ -1883,6 +2190,13 @@
   // saved on every keystroke, so it survives closing the app straight after typing
   $('#device').addEventListener('input', function () { cfg.device = this.value.trim(); save('mq_cfg', cfg); updateSyncUi(); });
   $('#device').addEventListener('change', function () { sync(); });
+  // Data > Biological efficiency: % water in the wet mix (the page is redrawn once the number is in)
+  document.addEventListener('change', function (e) {
+    if (e.target.id !== 'waterPct') return;
+    var v = String(e.target.value).trim() === '' ? NaN : Number(e.target.value);   // a cleared or bad entry keeps the last figure
+    if (isFinite(v)) { cfg.water = Math.max(0, Math.min(90, Math.round(v))); save('mq_cfg', cfg); }
+    e.target.blur(); renderStats();
+  });
   $('#removeHours').addEventListener('change', function () { cfg.removeHours = Number(this.value) || 0; save('mq_cfg', cfg); autoRemove(); });
   $('#theme').addEventListener('change', function () { cfg.theme = this.value; save('mq_cfg', cfg); applyTheme(); });
   $('#alertRefresh').addEventListener('click', function () { loadOverview(true); });

@@ -317,13 +317,93 @@ details.act .body .btn:first-child { margin-top: 0; }
   .board.cols .bfoot { grid-column: 1 / -1; }
 }
 
-/* yield bars */
-.yrow { padding: 10px 0; border-top: 1px solid var(--line); }
-.card-h + .yrow { border-top: 0; }
-.yrow .row b { font-size: 15px; }
-.yrow .row .fit { font-weight: 700; font-variant-numeric: tabular-nums; }
-.ybar { height: 7px; border-radius: 99px; background: var(--surface2); margin: 7px 0 5px; overflow: hidden; }
-.ybar i { display: block; height: 100%; border-radius: 99px; background: var(--brand-hi); }
+/* ---------- Data: yield, biological efficiency, contamination ---------- */
+/* Chart colours, checked with the dataviz palette validator against #ffffff (light) and #161a17 (dark):
+   loss reasons in drawing order - green mould, bacterial, cobweb, other contamination, stall (other = grey) - pass the
+   colour-blind and normal-vision checks for neighbouring blocks; flush 1 / 2 / 3+ is one green, dark to light (ordinal).
+   Meter fills: brand green up to 5%, warning yellow up to 15%, critical red above - always with an icon and a word. */
+.dash { --l1: #00b894; --l2: #f47230; --l3: #6a4ce2; --l4: #ee7fac; --l5: #f2a600; --l6: #a3aaa1;
+        --fl1: #1d6837; --fl2: #4a9363; --fl3: #86b995; --be: #0b7372; --warn-fill: #fbb315; --bad-fill: #dc3c3d; }
+:root[data-theme=dark] .dash { --l1: #00a888; --l2: #e76624; --l3: #9887ef; --l4: #e24d8b; --l5: #d28e05; --l6: #5d665c;
+        --fl1: #62c486; --fl2: #3f9561; --fl3: #2a6440; --be: #5fd0ce; }
+.dash.busy > * { opacity: .55; transition: opacity .2s; }   /* reading the tracker: the last figures stay, dimmed */
+.dash .filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 0 2px 12px; }
+.seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--surface2); border: 1px solid var(--line); max-width: 100%; }
+.seg button { border: 0; background: none; padding: 7px 12px; border-radius: 9px; font: inherit; font-size: 13.5px; font-weight: 650; color: var(--ink2);
+              cursor: pointer; white-space: nowrap; }
+.seg button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(22, 32, 22, .14); }
+:root[data-theme=dark] .seg button.on { background: var(--line2); box-shadow: none; }
+
+/* headline figures */
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+@media (max-width: 640px) { .kpis { grid-template-columns: 1fr 1fr; } }
+.kpi { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px 13px; box-shadow: var(--shadow); }
+.kpi .k { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 650; color: var(--ink2); line-height: 1.25; }
+.kpi .ic { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; flex: none; }
+.kpi .ic svg { width: 16px; height: 16px; }
+.kpi .v { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 9px; font-size: 25px; font-weight: 760; letter-spacing: -.02em; line-height: 1.15; }
+.kpi .s { margin-top: 3px; font-size: 12.5px; color: var(--ink3); }
+.ic.grey { background: var(--grey-soft); color: var(--grey); }
+.pill.st { gap: 4px; padding: 3px 9px 3px 7px; letter-spacing: 0; }
+.pill.st::before { display: none; }
+.pill.st svg { width: 13px; height: 13px; stroke-width: 2.6; flex: none; }
+
+/* a name and its figure over a bar, a line under it */
+.mrow { padding: 11px 16px 12px; border-top: 1px solid var(--line); }
+.rows > .mrow:first-child { border-top: 0; }
+.mrow.tap { cursor: pointer; }
+.mrow.tap:active { background: var(--surface2); }
+.mrow .mh { display: flex; align-items: center; gap: 10px; }
+.mrow .mh b { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 650; overflow-wrap: anywhere; }
+.mrow .fig { display: inline-flex; align-items: center; gap: 7px; font-size: 14.5px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mrow .ms { margin-top: 5px; font-size: 12.5px; color: var(--ink2); }
+/* bars grow from the left: square there, 4px round at the value end, 2px gaps between parts */
+.track { height: 10px; margin-top: 7px; }
+.track .bar { display: flex; gap: 2px; height: 100%; min-width: 3px; }
+.track .bar i { flex-basis: 0; min-width: 2px; }
+.track .bar i:last-child { border-radius: 0 4px 4px 0; }
+.fl1 { background: var(--fl1); } .fl2 { background: var(--fl2); } .fl3 { background: var(--fl3); } .be { background: var(--be); }
+/* a rate against its scale: fill in the colour of how bad it is, track a light step of the same colour */
+.meter { height: 10px; margin-top: 7px; border-radius: 4px; background: var(--brand-soft); overflow: hidden; }
+.meter i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--brand-hi); }
+.meter.amber { background: var(--amber-soft); } .meter.amber i { background: var(--warn-fill); }
+.meter.red { background: var(--red-soft); } .meter.red i { background: var(--bad-fill); }
+.meter.grey { background: var(--surface2); }
+/* lost bags by reason: one bar split into its parts, each share printed where it fits */
+.tall { display: flex; gap: 2px; height: 28px; margin: 12px 0 10px; }
+.tall i { flex-basis: 0; min-width: 4px; display: flex; align-items: center; padding: 0 6px; border-radius: 4px; font-style: normal; font-size: 12px;
+          font-weight: 750; color: #fff; white-space: nowrap; }
+.tall i.l-stall, .tall i.l-other { color: #0b0b0b; }
+:root[data-theme=dark] .tall i.l-stall, :root[data-theme=dark] .tall i.l-other { color: #fff; }
+.l-green { background: var(--l1); } .l-bact { background: var(--l2); } .l-cobweb { background: var(--l3); }
+.l-contam { background: var(--l4); } .l-stall { background: var(--l5); } .l-other { background: var(--l6); }
+.keys { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--ink2); }
+.keys span { display: inline-flex; align-items: center; gap: 6px; }
+.keys i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.keys b { color: var(--ink); font-weight: 700; }
+/* a heading that splits a card into parts; the scale of its bars on the right */
+.subh { display: flex; align-items: baseline; gap: 8px; padding: 14px 16px 4px; border-top: 1px solid var(--line); font-size: 11.5px; font-weight: 780;
+        letter-spacing: .07em; text-transform: uppercase; color: var(--ink3); }
+.subh span { margin-left: auto; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.subh + .rows > .r:first-child, .subh + .rows > .mrow:first-child { border-top: 0; }
+.dash .card.list > .pad { padding: 2px 16px 14px; }
+.dash .card.list > .empty { padding-top: 10px; }
+label.inl { display: flex; align-items: center; gap: 8px; margin: 10px 0 8px; font-size: 13.5px; font-weight: 600; color: var(--ink2); }
+label.inl input { width: 76px; min-height: 40px; padding: 7px 10px; font-size: 15px; text-align: right; }
+.basis .seg { margin: 2px 0 4px; }
+.basis .hint { margin-top: 6px; }
+.dash .card.list > .ratekey { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding-top: 12px; border-top: 1px solid var(--line);
+                              font-size: 12.5px; color: var(--ink2); }
+.ratekey > span { margin-right: 6px; }
+.ratekey .hint { flex-basis: 100%; margin-top: 4px; }
+/* the table with every figure */
+details.tview > summary { font-size: 14.5px; }
+.tscroll { overflow-x: auto; margin: 0 -16px; padding: 0 16px; }
+table.nums { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; margin-bottom: 12px; }
+table.nums th, table.nums td { padding: 7px 8px; border-top: 1px solid var(--line); text-align: right; white-space: nowrap; }
+table.nums th:first-child, table.nums td:first-child { text-align: left; padding-left: 0; }
+table.nums thead th { border-top: 0; font-size: 11px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; color: var(--ink3); }
+table.nums tr.tot td { font-weight: 700; }
 
 /* ---------- Scan ---------- */
 #camBox { position: relative; background: #000; border-radius: 22px; overflow: hidden; aspect-ratio: 1 / 1; max-height: 56vh; margin: 0 auto 12px; }
