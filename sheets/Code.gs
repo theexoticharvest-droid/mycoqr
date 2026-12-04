@@ -7,10 +7,10 @@
  *      Update: Deploy > Manage deployments > pencil > Version: New version > Deploy (keeps the URL).
  *
  * Anyone holding the URL can add rows.
- * Tabs: "Grow Room" (one row per batch, added from the label page), "LC" and "Spawn Run" (one row per
- * liquid-culture / grain-spawn batch, added from the app) and "Entries" (one row per harvest / fruiting /
- * discard / LC or spawn progress sent from a phone). Deleted entries are removed again by their id.
- * An LC or spawn batch deleted in the app loses its row and all its Entries rows; Grow Room batches are never deleted.
+ * Tabs: "Grow Room" (one row per batch, added from the label page), "Agar", "LC" and "Spawn Run" (one row per
+ * agar / liquid-culture / grain-spawn batch, added from the app) and "Entries" (one row per harvest / fruiting /
+ * discard / culture progress sent from a phone). Deleted entries are removed again by their id.
+ * An agar, LC or spawn batch deleted in the app loses its row and all its Entries rows; Grow Room batches are never deleted.
  */
 var TAB = 'Entries';
 var BATCH_TAB = 'Grow Room';   // the tab batches are written to (one row per batch)
@@ -26,7 +26,7 @@ function doPost(e) {
       return reply(kind ? addCulture(kind, data.batch) : addBatch(data.batch || {}));
     }
     if (data.action === 'deleteBatch') {
-      return reply(CULTURES[data.kind] ? deleteCulture(data.kind, data.batch) : { ok: false, error: 'only LC and spawn batches can be deleted' });
+      return reply(CULTURES[data.kind] ? deleteCulture(data.kind, data.batch) : { ok: false, error: 'only agar, LC and spawn batches can be deleted' });
     }
     if (!data.entries) return reply({ ok: false, error: 'bad request' });
 
@@ -138,13 +138,16 @@ function firstFreeRow(sh, col) {
 }
 
 // GET ?batch=ID -> is the batch registered, and what has been logged for its bags so far.
-// GET ?overview=1 -> every recent batch with what has been logged per bag (the app's Alerts).
-// GET ?lc=1 / ?spawn=1 -> every LC / spawn batch with each unit's log.
+// GET ?overview=1 -> every recent batch with what has been logged per bag (the app's Today board and Data stats).
+// GET ?agar=1 / ?lc=1 / ?spawn=1 -> every agar / LC / spawn batch with each unit's log.
+// GET ?grow=1 -> every substrate batch, with its harvest totals (the label page's batch numbers and last batch).
 function doGet(e) {
   try {
     if (e.parameter && e.parameter.overview) return reply(overview());
+    if (e.parameter && e.parameter.agar) return reply(cultureList('AG'));
     if (e.parameter && e.parameter.lc) return reply(cultureList('LC'));
     if (e.parameter && e.parameter.spawn) return reply(cultureList('SP'));
+    if (e.parameter && e.parameter.grow) return reply(growList());
     var id = String((e.parameter && e.parameter.batch) || '').toUpperCase().trim();
     if (!id) return reply({ ok: false, error: 'batch missing' });
     var kind = cultureKind(id);
@@ -221,8 +224,10 @@ function overview() {
       if (when < oldest) return;
       if (!days && inoc instanceof Date && exp instanceof Date) days = Math.round((exp - inoc) / 86400000);
       seen[id] = 1;
+      // recipe and substrate weight per bag: the app's Data tab works out biological efficiency from them
       list.push({ batch: id, species: String(cell('species')).trim(), inoc: iso, days: days,
-                  spawn: String(cell('spawn')), bags: Number(cell('bags')) || 0 });
+                  spawn: String(cell('spawn')), bags: Number(cell('bags')) || 0,
+                  recipe: String(cell('recipe') || ''), weight: Number(cell('weight')) || 0 });
     });
   });
   var entries = readEntries(), bags = {};
@@ -230,11 +235,52 @@ function overview() {
   return { ok: true, batches: list, bags: bags };
 }
 
-// ---------- Cultures: liquid culture (LC) and spawn run (SP) ----------
-// One row per batch in the "LC" / "Spawn Run" tab. Like Grow Room: columns found by header text, only these
-// filled, nothing else touched; a brand-new tab gets the header row below. "Parent" is the LC jar or spawn bag
+// Every substrate batch in Grow Room (then the old Batches tab), any age, with what the phones logged:
+// grams harvested, bags harvested and bags discarded. The label page numbers the next batch from this list
+// and shows the last batch of the species picked. Read-only.
+function growList() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), list = [], seen = {}, entries = readEntries();
+  [ss.getSheetByName(BATCH_TAB), ss.getSheetByName(OLD_BATCH_TAB)].forEach(function (sh) {
+    if (!sh || sh.getLastRow() < 2) return;
+    var col = batchColumns(sh);
+    if (!col.batch) return;
+    sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues().forEach(function (r) {
+      function cell(k) { return col[k] ? r[col[k] - 1] : ''; }
+      var id = String(cell('batch')).toUpperCase().trim();
+      if (!/^[A-Z0-9][A-Z0-9-]*$/.test(id) || seen[id] || cultureKind(id)) return;
+      seen[id] = 1;
+      var inoc = cell('inoc'), exp = cell('expected'), days = Number(cell('days')) || 0;
+      if (!days && inoc instanceof Date && exp instanceof Date) days = Math.round((exp - inoc) / 86400000);
+      var g = 0, harvested = 0, discarded = 0, bags = entries[id] || {};
+      Object.keys(bags).forEach(function (u) {
+        var h = bags[u].harvests.reduce(function (s, x) { return s + x.grams; }, 0);
+        g += h; if (h > 0) harvested++;
+        if (bags[u].discard && !/^finished/i.test(bags[u].discard.reason)) discarded++;   // "Finished - spent" is not a loss
+      });
+      list.push({ batch: id, species: String(cell('species')).trim(), inoc: isoText(inoc), days: days, spawn: String(cell('spawn') || ''),
+                  bags: Number(cell('bags')) || 0, recipe: String(cell('recipe') || ''), weight: Number(cell('weight')) || 0,
+                  grams: Math.round(g), harvested: harvested, discarded: discarded });
+    });
+  });
+  return { ok: true, batches: list };
+}
+
+// ---------- Cultures: agar (AG), liquid culture (LC) and spawn run (SP) ----------
+// One row per batch in the "Agar" / "LC" / "Spawn Run" tab. Like Grow Room: columns found by header text, only these
+// filled, nothing else touched; a brand-new tab gets the header row below. "Parent" is the plate, jar or bag
 // (or free text such as a supplier) the batch was made from - the app links them up as the lineage.
-var LC_TAB = 'LC', SP_TAB = 'Spawn Run';
+var AG_TAB = 'Agar', LC_TAB = 'LC', SP_TAB = 'Spawn Run';
+var AG_FIELDS = [
+  ['species', 'Species', ['species', 'speciesvariety', 'variety', 'strain']],
+  ['batch', 'Batch #', ['batch', 'batchid', 'batchno', 'agarid', 'plateid', 'id']],
+  ['inoc', 'Start Date', ['startdate', 'poured', 'pourdate', 'inoculationdate', 'inoculated', 'inoculation', 'date', 'started']],
+  ['expected', 'Expected Ready Date', ['expectedreadydate', 'readydate', 'expectedready']],
+  ['bags', 'Plates', ['plates', 'units', 'platecount', 'noofplates', 'numberofplates']],
+  ['spawn', 'Parent', ['parent', 'source', 'culturesource', 'from']],
+  ['gen', 'Generation', ['generation', 'gen']],
+  ['recipe', 'Medium', ['medium', 'media', 'agarmedium', 'recipe']],
+  ['notes', 'Notes', ['notes', 'note']]
+];
 var LC_FIELDS = [   // header order for a new tab follows the spec: Species, Batch #, Start Date, ...
   ['species', 'Species', ['species', 'speciesvariety', 'variety', 'strain']],
   ['batch', 'Batch #', ['batch', 'batchid', 'batchno', 'lc', 'lcid', 'lcno', 'id']],
@@ -259,9 +305,9 @@ var SP_FIELDS = [
   ['weight', 'Grain per Bag (g)', ['grainperbagg', 'grainperbag', 'grainweightperbagg', 'grainweightperbag', 'grainweightg', 'grainweight', 'weightperbagg', 'weightg', 'weight']],
   ['notes', 'Notes', ['notes', 'note']]
 ];
-var CULTURES = { LC: { tab: LC_TAB, fields: LC_FIELDS }, SP: { tab: SP_TAB, fields: SP_FIELDS } };
-// 'LC' / 'SP' for a culture id (LC-KO-26-L01, SP-LM-26-S01-03), '' for a substrate batch
-function cultureKind(id) { var m = /^(LC|SP)-/.exec(String(id || '').toUpperCase()); return m ? m[1] : ''; }
+var CULTURES = { AG: { tab: AG_TAB, fields: AG_FIELDS }, LC: { tab: LC_TAB, fields: LC_FIELDS }, SP: { tab: SP_TAB, fields: SP_FIELDS } };
+// 'AG' / 'LC' / 'SP' for a culture id (AG-LM-26-A01, LC-KO-26-L01, SP-LM-26-S01-03), '' for a substrate batch
+function cultureKind(id) { var m = /^(AG|LC|SP)-/.exec(String(id || '').toUpperCase()); return m ? m[1] : ''; }
 function cultureSheet(kind) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   return ss.getSheetByName(CULTURES[kind].tab) || ss.insertSheet(CULTURES[kind].tab);
@@ -304,8 +350,8 @@ function readCulture(kind, id) {
   if (at < 0) return null;
   return cultureRow(kind, col, sh.getRange(at, 1, 1, sh.getLastColumn()).getValues()[0], id);
 }
-// Delete an LC / spawn batch (one added by mistake): every row with its Batch # in the LC / Spawn Run tab and
-// every Entries row for its jars / bags. Bottom-up so row numbers stay right. -> {ok, rows, entries}
+// Delete an agar / LC / spawn batch (one added by mistake): every row with its Batch # in its tab and
+// every Entries row for its plates / jars / bags. Bottom-up so row numbers stay right. -> {ok, rows, entries}
 function deleteCulture(kind, id) {
   id = String(id || '').toUpperCase().trim();
   if (!new RegExp('^' + kind + '-[A-Z0-9-]+$').test(id) || /-\d{1,3}$/.test(id)) return { ok: false, error: 'bad ' + kind + ' batch id' };
@@ -328,7 +374,7 @@ function deleteCulture(kind, id) {
   }
   return { ok: true, rows: rows, entries: entries };
 }
-// GET ?lc=1 / ?spawn=1 -> every batch of that kind (newest first) with each unit's log. Read-only.
+// GET ?agar=1 / ?lc=1 / ?spawn=1 -> every batch of that kind (newest first) with each unit's log. Read-only.
 function cultureList(kind) {
   var C = CULTURES[kind], sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(C.tab), list = [], seen = {};
   var re = new RegExp('^' + kind + '-[A-Z0-9-]+$');

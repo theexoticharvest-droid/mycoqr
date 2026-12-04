@@ -3,156 +3,287 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MycoQR labels</title>
-<style>
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: Arial, Helvetica, sans-serif; background: #eef1ee; color: #1b1b1b; }
-  .panel { max-width: 980px; margin: 16px auto; padding: 16px 20px; background: #fff; border: 1px solid #d5dbd5; border-radius: 8px; }
-  .panel h1 { margin: 0 0 12px; font-size: 20px; }
-  .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px 16px; }
-  .fields label { display: block; font-size: 12px; font-weight: bold; color: #375623; }
-  .fields input, .fields select { width: 100%; margin-top: 3px; padding: 7px 8px; font-size: 14px; border: 1px solid #b9c2b9; border-radius: 5px; }
-  .actions { margin-top: 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-  button { padding: 9px 18px; font-size: 15px; font-weight: bold; color: #fff; background: #2e6b34; border: 0; border-radius: 6px; cursor: pointer; }
-  button:disabled { opacity: .4; cursor: default; }
-  button.ok { background: #1f4d25; }
-  .hint { font-size: 12px; color: #666; }
-  .warn { color: #b00020; font-weight: bold; }
-
-  .sheet { width: 210mm; height: 297mm; margin: 12px auto; padding: 8mm; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.25);
-           display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
-  .sheet.r5 { grid-template-rows: repeat(5, 1fr); }
-  .sheet.r6 { grid-template-rows: repeat(6, 1fr); }
-
-  .label { display: flex; flex-direction: column; border: 0.35mm solid #000; overflow: hidden; min-height: 0; color: #000; }
-  .label .head { display: flex; justify-content: space-between; font-size: 6.4pt; padding: .5mm 1.5mm; border-bottom: 0.3mm solid #000; }
-  .label .body { flex: 1; display: flex; min-height: 0; }
-  .label .left { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .label .info { flex: 1; min-height: 0; padding: 1.2mm 1.8mm 0; display: flex; flex-direction: column; justify-content: space-between; }
-  .label .sp { display: flex; align-items: center; gap: 1.8mm; }
-  .label .code { background: #000; color: #fff; font-weight: bold; font-size: 15pt; line-height: 1; padding: .8mm 1.8mm; }
-  .label .name { font-size: 9pt; font-weight: bold; line-height: 1.1; min-width: 0; }
-  .label .name small { display: block; font-size: 6.4pt; font-weight: normal; }
-  .label .bagid { font-weight: bold; font-size: 15pt; line-height: 1; white-space: nowrap; letter-spacing: .2pt; }
-  .label .bagid.long { font-size: 12pt; }
-  .label .bagid b { font-size: 1.35em; }
-  .label .of { font-size: 6.4pt; }
-  .label table { border-collapse: collapse; font-size: 6.6pt; line-height: 1.1; margin-bottom: .6mm; }
-  .label td { padding: 0 2mm 0 0; white-space: nowrap; vertical-align: top; }
-  .label td.wrap { white-space: normal; }
-  .label td + td { font-weight: bold; }
-  .label .qr { display: flex; align-items: center; justify-content: center; padding: 1mm; }
-  .label .qr svg { width: 30mm; height: 30mm; display: block; }
-  .label .write { display: flex; border-top: 0.3mm solid #000; border-right: 0.3mm solid #000; font-size: 6.2pt; height: 7.5mm; }
-  .label .write div { flex: 1; padding: .5mm 1.2mm; border-left: 0.2mm solid #000; }
-  .label .write div:first-child { border-left: 0; }
-  .fields input[type=range] { padding: 0; margin-top: 9px; border: 0; }
-  .sheet.r5 .label .qr svg { width: 38mm; height: 38mm; }
-  .sheet.r5 .label .code { font-size: 19pt; }
-  .sheet.r5 .label .name { font-size: 10.5pt; }
-  .sheet.r5 .label .bagid { font-size: 18pt; }
-  .sheet.r5 .label .bagid.long { font-size: 13pt; }
-  .sheet.r5 .label table { font-size: 7.6pt; }
-  .sheet.r5 .label .write { height: 9mm; }
-
-  @page { size: A4; margin: 0; }
-  @media print {
-    body { background: #fff; }
-    .panel { display: none; }
-    .sheet { margin: 0; box-shadow: none; page-break-after: always; }
-    .label .code { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  }
-</style>
+<title>New substrate batch - MycoQR</title>
+<!-- light / dark as set in the app (Settings > Appearance) -->
+<script>try { var t = JSON.parse(localStorage.getItem('mq_cfg') || '{}').theme || 'auto';
+  document.documentElement.setAttribute('data-theme', t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'); } catch (e) {}</script>
+<link rel="stylesheet" href="app.css?v=13">
+<link rel="stylesheet" href="labelkit.css?v=13">
 </head>
-<body>
+<body class="page">
 
-<div class="panel">
-  <a href="index.html" style="display:inline-block;margin-bottom:8px;color:#2e6b34;font-weight:bold;text-decoration:none">&lsaquo; Back to home</a>
-  <a href="index.html#settings" style="float:right;color:#2e6b34;font-weight:bold;text-decoration:none">Species defaults &rsaquo;</a>
-  <h1>MycoQR label sheet</h1>
-  <div class="fields">
-    <label>Header<input id="company" value="TheFungiCompany"></label>
-    <label>Species / Variety<input id="species" list="speciesList" value="Lion's Mane (H. Erinaceus)" autocomplete="off">
-      <datalist id="speciesList">
-        <option value="Lion's Mane (H. Erinaceus)">
-        <option value="King Oyster (P. Eryngii)">
-        <option value="Reishi (G. Lucidum)">
-      </datalist></label>
-    <label>Batch #<input id="batch" value="LM-26-B02"></label>
-    <label>Inoculation date (today unless changed)<input id="inoc" type="date"></label>
-    <label>Days to fruiting (auto, at 24 &deg;C)<input id="days" type="number" min="0" value="21"></label>
-    <label>Spawn source &amp; gen<input id="spawn" value="S-002 : WPM (G1)"></label>
-    <label>Number of bags<input id="bags" type="number" min="1" max="99" value="10"></label>
-    <label>Pellets<select id="pellets"><option value="GFG">GFG</option><option value="MAI">MAI</option></select></label>
-    <label>Nutrition<select id="nutrition"><option value="Wheat Bran">Wheat Bran</option><option value="Soy Hull">Soy Hull</option><option value="">None (pellets only)</option></select></label>
-    <label>Nutrition %: <span id="nutriPctOut">15</span> %<input id="nutriPct" type="range" min="1" max="50" step="1" value="15"></label>
-    <label>2% gypsum<select id="gypsum"><option value="yes">Yes</option><option value="no">No</option></select></label>
-    <label>Substrate weight (g)<input id="weight" type="number" min="0" step="50" value="1500"></label>
-    <label>Labels per A4 page<select id="per"><option value="12">12 (recommended)</option><option value="10">10 (taller)</option></select></label>
+<header class="bar">
+  <a class="navlink" href="index.html#sub"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>Substrate</a>
+  <span class="grow"></span>
+  <a class="navlink" href="index.html#settings">Species defaults<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></a>
+</header>
+
+<div class="wrap">
+  <div class="pagehead"><div class="t"><h1>New substrate batch</h1>
+    <div class="sub">Fill in the batch, send its labels to Print, then add it to the tracker so phones can scan its bags.</div></div></div>
+
+  <div class="card">
+    <div class="fields g4">
+      <label>Species<input type="text" id="species" list="speciesList" autocomplete="off"><datalist id="speciesList"></datalist></label>
+      <label>Batch #<input type="text" id="batch" autocomplete="off" spellcheck="false"></label>
+      <label>Inoculation date<input type="date" id="inoc"></label>
+      <label>Number of bags<input type="number" id="bags" min="1" max="99" value="10"></label>
+      <div class="under lastbox" id="lastBox"></div>
+    </div>
   </div>
+
+  <div class="card">
+    <div class="fields g4">
+      <div class="span2"><label>Spawn source &amp; gen<input type="text" id="spawn" list="spawnList" autocomplete="off" placeholder="Pick a spawn bag, or type e.g. Danish (G2)"></label>
+        <datalist id="spawnList"></datalist><div class="fieldnote" id="spawnNote"></div></div>
+      <label>Days to fruiting (at 24 &deg;C)<input type="number" id="days" min="0" value="21"></label>
+      <label>Substrate weight (g)<input type="number" id="weight" min="0" step="50" value="1500"></label>
+      <label>Pellets<select id="pellets"><option value="GFG">GFG</option><option value="MAI">MAI</option></select></label>
+      <label>Nutrition<select id="nutrition"><option value="Wheat Bran">Wheat Bran</option><option value="Soy Hull">Soy Hull</option><option value="">None (pellets only)</option></select></label>
+      <label>Nutrition: <span id="nutriPctOut">15</span>%<input id="nutriPct" type="range" min="1" max="50" step="1" value="15"></label>
+      <label>2% gypsum<select id="gypsum"><option value="yes">Yes</option><option value="no">No</option></select></label>
+      <label class="span2">Label header<input type="text" id="company" value="TheFungiCompany"></label>
+    </div>
+  </div>
+
   <div class="actions">
-    <button id="print">Print labels</button>
-    <button id="addTracker" disabled title="Print this batch first">Add to tracker</button>
-    <span class="hint">In the print dialog: A4, scale 100 %, margins None, background graphics ON.</span>
-    <span class="hint warn" id="msg"></span>
+    <button class="btn" id="print"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V3.5h10V9"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v6.5H7z"/></svg>Send to Print</button>
+    <button class="btn ghost" id="addTracker" disabled>Add to tracker</button>
+    <span class="warn" id="msg"></span>
   </div>
-  <div class="hint" id="trackerMsg" style="margin-top:8px">Add to tracker unlocks after you print this batch. Phones only accept batches that are in the tracker.</div>
+  <p class="hint" id="trackerMsg">Add to tracker unlocks after you send this batch to print. Phones only accept batches that are in the tracker.</p>
 </div>
 
+<div class="previewhead" id="previewHead">Preview</div>
 <div id="sheets"></div>
 
 <script src="vendor/qrcode.js"></script>
-<script src="defaults.js"></script>
+<script src="defaults.js?v=13"></script>
+<script src="labelkit.js?v=13"></script>
 <script>
 (function () {
-  var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  var ids = ['company','species','batch','inoc','days','spawn','bags','pellets','nutrition','nutriPct','gypsum','weight','per'];
+  'use strict';
+  // Same address as TRACKER_URL in app.js - keep the two in step if the script is redeployed to a new URL.
+  var TRACKER_URL = 'https://script.google.com/macros/s/AKfycbwfLHzk_PuJ6jg2eHLCgG_A_QxPE2lH_K8tjVcDEoHnPRFIgH1Nd92xH8c3sKLU7cbc/exec';
+  var ids = ['company', 'species', 'batch', 'inoc', 'days', 'spawn', 'bags', 'pellets', 'nutrition', 'nutriPct', 'gypsum', 'weight'];
   var el = {};
   ids.forEach(function (id) { el[id] = document.getElementById(id); });
+  var esc = MQLabels.esc;
+  function $(id) { return document.getElementById(id); }
+  function load(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
+  function pad(n, w) { n = String(n); while (n.length < (w || 2)) n = '0' + n; return n; }
+  function isoDate(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function clean(s) { return String(s).replace(/\|/g, '/').trim(); }
+  function shortSp(s) { return String(s || '').split('(')[0].trim(); }
+  function common(s) { return shortSp(s).toLowerCase(); }
+  function isIso(s) { return /^\d{4}-\d{2}-\d{2}$/.test(s || ''); }
+  function daysAgo(iso) {
+    var p = iso.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]), t = new Date(); t.setHours(0, 0, 0, 0);
+    var n = Math.round((t - d) / 864e5);
+    return n === 0 ? 'today' : n === 1 ? 'yesterday' : n > 0 ? n + ' days ago' : 'in ' + -n + ' days';
+  }
+  function kg(g) { return g >= 1000 ? Math.round(g / 10) / 100 + ' kg' : Math.round(g) + ' g'; }
 
-  // restore last-used values
-  var saved = {};
-  try { saved = JSON.parse(localStorage.getItem('mq_label_form') || '{}'); } catch (e) {}
-  // the inoculation date is not restored: it starts at today's date every time the page opens
-  ids.forEach(function (id) { if (id !== 'inoc' && saved[id] != null && saved[id] !== '') el[id].value = saved[id]; });
+  // the species to pick from are the species defaults (the app: Settings > Species defaults)
+  var SPECIES = MQDefaults.load().species;
+  $('speciesList').innerHTML = SPECIES.map(function (s) { return '<option value="' + esc(s.name) + '">'; }).join('');
+
+  // last-used values come back; the date starts at today and the batch # is numbered from the tracker
+  var saved = load('mq_label_form', {});
+  ids.forEach(function (id) { if (id !== 'inoc' && id !== 'batch' && saved[id] != null && saved[id] !== '') el[id].value = saved[id]; });
+  if (!el.species.value.trim()) el.species.value = SPECIES[0].name;
   el.inoc.value = isoDate(new Date());
   // a saved choice that is no longer in a list (older spelling) falls back to the first option
-  ['pellets', 'nutrition', 'gypsum', 'per'].forEach(function (id) { if (el[id].selectedIndex < 0) el[id].selectedIndex = 0; });
+  ['pellets', 'nutrition', 'gypsum'].forEach(function (id) { if (el[id].selectedIndex < 0) el[id].selectedIndex = 0; });
 
-  qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
-
-  function isoDate(d) {
-    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  // Batch # = species code, year, batch number: LM-26-B03. The code comes from the species defaults,
+  // or the initials of any other species (LC, SP and AG are kept for cultures).
+  function speciesCode(name) {
+    var d = SPECIES.filter(function (x) { return common(x.name) === common(name); })[0];
+    if (d && d.code) return d.code;
+    var w = shortSp(name).replace(/[^A-Za-z\s]/g, '').trim().split(/\s+/).filter(Boolean);
+    if (!w.length) return '';
+    var c = (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase();
+    return /^(LC|SP|AG)$/.test(c) ? c[0] + 'X' : c;
   }
-  function pad(n, w) { n = String(n); while (n.length < (w || 2)) n = '0' + n; return n; }
-  function esc(s) {
-    return String(s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+
+  // ---------- substrate batches in the tracker ----------
+  // ?grow=1: every batch, with its harvest totals. An older tracker script doesn't know it: then ?overview=1,
+  // the last 180 days. Shown from this computer's last read (or the app's) until the tracker answers.
+  function getJson(q) { return fetch(TRACKER_URL + '?' + q, { cache: 'no-store' }).then(function (r) { return r.json(); }); }
+  function fromOverview(o) {
+    return o.batches.map(function (b) {
+      var g = 0, h = 0, d = 0, bags = (o.bags || {})[b.batch] || {};
+      Object.keys(bags).forEach(function (u) {
+        var s = (bags[u].harvests || []).reduce(function (t, x) { return t + (Number(x.grams) || 0); }, 0);
+        g += s; if (s > 0) h++;
+        if (bags[u].discard && !/^finished/i.test(bags[u].discard.reason || '')) d++;
+      });
+      return { batch: b.batch, species: b.species, inoc: b.inoc, days: b.days, spawn: b.spawn, bags: b.bags, recipe: '', weight: 0, grams: g, harvested: h, discarded: d };
     });
   }
-  function clean(s) { return String(s).replace(/\|/g, '/').trim(); }
-  function parseIso(s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  var grow = load('mq_grow', null), growState = 'loading';
+  if (!grow) { var ov = load('mq_overview', null); if (ov && ov.batches) grow = { at: ov.at, batches: fromOverview(ov), full: false }; }
+  var mine = [], mineIds = {};   // batches added from this page since it opened
+  function allBatches() { return (grow ? grow.batches : []).concat(mine); }
+  function loadGrow() {
+    if (!navigator.onLine) { growState = 'offline'; return showInfo(); }
+    getJson('grow=1').then(function (j) {
+      if (j && j.ok && j.batches) return { batches: j.batches, full: true };
+      return getJson('overview=1').then(function (o) { return o && o.ok && o.batches ? { batches: fromOverview(o), full: false } : null; });
+    }).then(function (g) {
+      if (!g) throw new Error('tracker');
+      grow = { at: Date.now(), batches: g.batches, full: g.full }; growState = 'fresh';
+      try { localStorage.setItem('mq_grow', JSON.stringify(grow)); } catch (e) {}
+      if (!typed && !sentKey) autoBatch();   // never renumber labels already sent to Print
+      render();
+    }).catch(function () { growState = 'offline'; showInfo(); });
+  }
 
+  // The next number for this species and year: one more than the highest in the tracker (KO-26-B011 -> KO-26-B012).
+  // A number typed by hand is kept until the species changes or "Use the next number" is picked.
+  var typed = false;
+  function nextBatch() {
+    var c = speciesCode(val('species')) || 'XX', yy = (el.inoc.value || isoDate(new Date())).slice(2, 4);
+    var re = new RegExp('^' + c + '-' + yy + '-B(\\d+)$'), max = 0, w = 2;
+    allBatches().forEach(function (b) { var m = re.exec(b.batch); if (m && +m[1] >= max) { max = +m[1]; w = Math.max(2, m[1].length); } });
+    return c + '-' + yy + '-B' + pad(max + 1, w);
+  }
+  function autoBatch() { el.batch.value = nextBatch(); }
+  // the last batch of a species: latest inoculation date (later rows win a tie), not the one in the box
+  function lastOf(species, skip) {
+    var n = common(species), best = null;
+    allBatches().forEach(function (b) {
+      if (common(b.species) !== n || b.batch === skip) return;
+      if (!best || String(b.inoc || '') >= String(best.inoc || '')) best = b;
+    });
+    return best;
+  }
+  // under the Batch # box: the species' last batch, and a word if the number in the box is taken
+  function showInfo() {
+    var sp = shortSp(val('species')) || 'this species', cur = el.batch.value.trim().toUpperCase(), h = '';
+    if (!grow) h = '<div class="lb-h">' + (growState === 'offline' ? 'Can\'t reach the tracker - the last batch and the next number are not known.' : 'Reading the tracker…') + '</div>';
+    else {
+      var last = lastOf(val('species'), cur);
+      if (!last) h = '<div class="lb-h">No ' + esc(sp) + ' batch in the tracker yet.</div>';
+      else {
+        var yieldTxt = last.grams > 0 ? kg(last.grams) + ' from ' + last.harvested + ' bag' + (last.harvested === 1 ? '' : 's') : 'No harvest logged yet';
+        if (last.discarded) yieldTxt += ', ' + last.discarded + ' discarded';
+        var cells = [['Inoculated', isIso(last.inoc) ? MQLabels.longDate(last.inoc) : last.inoc || '-'], ['Bags', last.bags || '-'],
+                     ['Spawn', last.spawn || '-'], last.recipe ? ['Substrate', last.recipe] : null, last.weight ? ['Weight', last.weight + ' g'] : null,
+                     ['Harvest', yieldTxt]].filter(Boolean);
+        h = '<div class="lb-h">Last ' + esc(sp) + ' batch: <b>' + esc(last.batch) + '</b>' + (isIso(last.inoc) ? ' <span>' + daysAgo(last.inoc) + '</span>' : '') + '</div>' +
+            '<div class="lb-g">' + cells.map(function (c) { return '<div><span>' + c[0] + '</span><b>' + esc(c[1]) + '</b></div>'; }).join('') + '</div>';
+      }
+      var taken = cur && allBatches().some(function (b) { return b.batch === cur; }), next = nextBatch();
+      if (taken) h += '<div class="lb-warn">' + esc(cur) + (mineIds[cur] ? ' was just added from this page.' : ' is already in the tracker: adding it again would change its details.') + '</div>';
+      if ((typed || taken) && next !== cur) h += '<button type="button" class="btn small fit line" id="useNext">Use the next number: ' + esc(next) + '</button>';
+      if (!grow.full) h += '<div class="lb-foot">Numbered from the last 180 days of batches. Update the tracker script to number from all of them.</div>';
+    }
+    $('lastBox').innerHTML = h;
+  }
+  $('lastBox').addEventListener('click', function (e) {
+    if (!e.target.closest('#useNext')) return;
+    typed = false; autoBatch(); render();
+  });
+
+  // ---------- spawn bags (Spawn Run tab), to pick the spawn from ----------
+  // Picking one writes "SP-LM-26-S01-03 : WPM (G1)", so the app links the spawn bag to this batch's bags.
+  var spawnData = load('mq_spawn', null), events = load('mq_events', []);
+  function loadSpawn() {
+    if (!navigator.onLine) return;
+    getJson('spawn=1').then(function (j) {
+      if (!j || !j.ok || !j.batches) return;
+      spawnData = { at: Date.now(), batches: j.batches, bags: j.bags || {} };
+      fillSpawnList(); spawnNote();
+    }).catch(function () {});
+  }
+  // a spawn bag's state from the tracker's log plus anything this browser logged that isn't sent yet
+  function unitState(batch, u) {
+    var log = (((spawnData && spawnData.bags[batch]) || {})[u] || {}).log || [], seen = {};
+    events.forEach(function (e) { seen[e.id] = 1; if (e.ref) seen[e.ref] = 1; });
+    var all = log.filter(function (x) { return !seen[x.id]; })
+      .concat(events.filter(function (e) { return e.bag === u && !e.voided && /^(progress|used|discard)$/.test(e.type); }))
+      .sort(function (a, b) { return a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0; });
+    var s = { stage: '', used: 0, done: false };
+    all.forEach(function (e) { if (e.type === 'progress') s.stage = e.reason; else if (e.type === 'used') s.used++; else if (e.type === 'discard') s.done = true; });
+    s.ready = !s.done && (s.used > 0 || s.stage === 'Fully colonised' || s.stage === 'In fridge');
+    s.label = s.used ? 'Part used' : s.stage === 'Fully colonised' ? 'Ready' : s.stage || 'Inoculated';
+    return s;
+  }
+  // "White Proso Millet" -> "WPM"
+  function grainShort(g) {
+    var w = String(g || '').trim().split(/\s+/).filter(Boolean);
+    return w.length > 1 ? w.map(function (x) { return x[0]; }).join('').toUpperCase() : String(g || '').trim();
+  }
+  function spawnText(id, b) { return id + (b.recipe ? ' : ' + grainShort(b.recipe) : '') + (b.gen ? ' (' + b.gen + ')' : ''); }
+  // this species first, batches with ready bags first, newest first; each batch, then its bags still in use
+  function fillSpawnList() {
+    var sp = common(val('species')), groups = [];
+    (spawnData ? spawnData.batches : []).forEach(function (b) {
+      var units = [];
+      for (var i = 1; i <= (Number(b.bags) || 0); i++) {
+        var u = b.batch + '-' + pad(i), st = unitState(b.batch, u);
+        if (!st.done) units.push({ u: u, i: i, st: st });
+      }
+      if (!units.length) return;
+      var ready = units.filter(function (x) { return x.st.ready; }).length;
+      groups.push({ b: b, units: units, ready: ready, key: (common(b.species) === sp ? 0 : 2) + (ready ? 0 : 1) });
+    });
+    groups.sort(function (a, c) { return a.key - c.key || (String(a.b.inoc) < String(c.b.inoc) ? 1 : -1); });
+    $('spawnList').innerHTML = groups.map(function (g) {
+      var name = shortSp(g.b.species);
+      return '<option value="' + esc(spawnText(g.b.batch, g.b)) + '">' + esc(name + ' spawn batch - ' + (g.ready ? g.ready + ' of ' + g.units.length + ' bags ready' : g.units.length + ' bags growing')) + '</option>' +
+        g.units.map(function (x) {
+          return '<option value="' + esc(spawnText(x.u, g.b)) + '">' + esc(name + ' spawn bag ' + x.i + ' of ' + g.b.bags + ' - ' + x.st.label) + '</option>';
+        }).join('');
+    }).join('');
+  }
+  // under the spawn box: which spawn bag (or batch) the text links to
+  function spawnNote() {
+    var m = /(^|[^A-Z0-9])(SP-[A-Z0-9]+(?:-[A-Z0-9]+)*)/i.exec(val('spawn')), note = $('spawnNote');
+    note.className = 'fieldnote';
+    if (!m) { note.textContent = ''; return; }
+    var ref = m[2].toUpperCase(), unit = /-\d{1,3}$/.test(ref), bid = unit ? ref.replace(/-\d+$/, '') : ref;
+    var b = spawnData ? spawnData.batches.filter(function (x) { return x.batch === bid; })[0] : null;
+    if (!b) {
+      note.textContent = spawnData ? ref + ' is not in the Spawn Run tab - check the id.' : 'Linked to ' + ref + '.';
+      if (spawnData) note.className = 'fieldnote alert';
+      return;
+    }
+    var n = unit ? +ref.slice(bid.length + 1) : 0, st = unit ? unitState(bid, ref) : null;
+    var bits = [shortSp(b.species) + (unit ? ' spawn bag ' + n + ' of ' + b.bags : ' spawn batch, ' + b.bags + ' bags'), b.recipe, b.gen,
+                st ? (st.done ? 'used up or discarded' : st.label) : ''];
+    var other = common(b.species) !== common(val('species'));
+    note.innerHTML = 'Linked to <b>' + esc(ref) + '</b>: ' + esc(bits.filter(Boolean).join(' - ')) +
+                     (other ? '. <em>That is not ' + esc(shortSp(val('species'))) + '.</em>' : '');
+    if (other || (st && st.done)) note.className = 'fieldnote alert';
+  }
+
+  // ---------- the labels ----------
+  var current = null;          // batch details shown on the sheet right now
+  var item = null;             // the same batch as a Print tab item (labelkit.js)
   function render() {
     var v = {};
-    ids.forEach(function (id) { v[id] = el[id].value; });
+    ids.forEach(function (id) { v[id] = val(id); });
     try { localStorage.setItem('mq_label_form', JSON.stringify(v)); } catch (e) {}
 
-    var msg = document.getElementById('msg');
+    var msg = $('msg');
     var batch = clean(v.batch).toUpperCase().replace(/\s+/g, '');
     var n = Math.max(1, Math.min(99, parseInt(v.bags, 10) || 1));
     var days = Math.max(0, parseInt(v.days, 10) || 0);
-    var per = parseInt(v.per, 10) === 12 ? 12 : 10;
-    var out = document.getElementById('sheets');
+    var out = $('sheets');
     out.innerHTML = '';
     msg.textContent = '';
-    current = null; updateAddBtn();
+    current = null; item = null; updateAddBtn();
+    showInfo(); spawnNote();
+    $('previewHead').textContent = 'Preview';
 
     if (!/^[A-Z0-9][A-Z0-9-]*$/.test(batch)) { msg.textContent = 'Batch # may only use letters, digits and dashes.'; return; }
     if (/^(LC|SP|AG)-/.test(batch)) { msg.textContent = 'Batch # cannot start with LC, SP or AG - those mark liquid culture, spawn and agar. Use another species code.'; return; }
     if (!v.inoc) { msg.textContent = 'Pick an inoculation date.'; return; }
     var pct = Math.max(1, Math.min(50, parseInt(v.nutriPct, 10) || 15));
-    document.getElementById('nutriPctOut').textContent = pct;
+    $('nutriPctOut').textContent = pct;
     // same wording as the sheet's Substrate type column, e.g. "GFG Hardwood Pellets + 15% Wheat Bran, no gypsum"
     var nutri = { 'wheat bran': 'Wheat Bran', 'soy hull': 'Soy Hull' }[String(v.nutrition).toLowerCase()] || '';
     var recipe = v.pellets + ' Hardwood Pellets' + (nutri ? ' + ' + pct + '% ' + nutri : '') + (v.gypsum === 'no' ? ', no gypsum' : '');
@@ -161,151 +292,136 @@
     el.nutriPct.disabled = !nutri;
     var weight = Math.max(0, Math.round(Number(v.weight) || 0));
     current = { batch: batch, species: clean(v.species), inoc: v.inoc, days: days, spawn: clean(v.spawn), bags: n, recipe: recipe, weight: weight };
+    // what the Print tab draws (labelkit.js); big species code = the letters the batch starts with, else from the species name
+    item = { kind: 'SUB', batch: batch, n: n, units: MQPrint.units(n),
+             data: { header: v.company, species: v.species, inoc: v.inoc, days: days, spawn: v.spawn, recipeShort: recipeShort, weight: weight,
+                     code: (batch.match(/^[A-Z]+/) || [speciesCode(v.species)])[0] } };
     updateAddBtn();
-
-    var d0 = parseIso(v.inoc);
-    var d1 = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + days);
-    var inocTxt = d0.getDate() + ' ' + MONTHS[d0.getMonth()] + ' ' + d0.getFullYear();
-    var fruitTxt = d1.getDate() + ' ' + MONTHS[d1.getMonth()] + ' ' + d1.getFullYear();
-    // big species code: the letters the batch starts with, else worked out from the species name
-    var code = (batch.match(/^[A-Z]+/) || [speciesCode(v.species)])[0];
-    var spParts = v.species.split('(');
-    var spName = spParts[0].trim(), spLatin = (spParts[1] || '').replace(')', '').trim();
-    // write-in boxes: one flush, or two for Lion's Mane (the only one that gives a second)
-    var flushes = /lion/i.test(v.species) ? 2 : 1;
-    var boxes = '';
-    for (var f = 1; f <= flushes; f++) boxes += '<div>' + (flushes > 1 ? 'Flush ' + f : 'Harvest') + ' (g)</div>';
-    var width = n > 9 ? 2 : 2; // bag number is always at least two digits
-
-    var sheet = null;
-    for (var i = 1; i <= n; i++) {
-      if ((i - 1) % per === 0) {
-        sheet = document.createElement('div');
-        sheet.className = 'sheet r' + (per / 2);
-        out.appendChild(sheet);
-      }
-      var bagId = batch + '-' + pad(i, width);
-      // payload read by the MycoQR app: MQR1|bag id|bag count|species|inoculation|days to fruiting|spawn
-      var payload = ['MQR1', bagId, n, clean(v.species), v.inoc, days, clean(v.spawn)].join('|');
-      var qr = qrcode(0, 'M');
-      qr.addData(payload, 'Byte');
-      qr.make();
-      var svg = qr.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
-
-      var label = document.createElement('div');
-      label.className = 'label';
-      var head = batch + '-';
-      label.innerHTML =
-        '<div class="head"><span>' + esc(v.company) + '</span><span>Substrate bag ' + i + ' of ' + n + '</span></div>' +
-        '<div class="body"><div class="left"><div class="info">' +
-          '<div class="sp"><div class="code">' + esc(code) + '</div><div class="name">' + esc(spName) +
-            (spLatin ? '<small>' + esc(spLatin) + '</small>' : '') + '</div></div>' +
-          '<div class="bagid' + (bagId.length > 13 ? ' long' : '') + '">' + esc(head) + '<b>' + pad(i, width) + '</b></div>' +
-          '<table><tr><td>Inoculated</td><td>' + inocTxt + '</td></tr>' +
-            '<tr><td>Fruiting from</td><td>' + fruitTxt + ' (+' + days + ' d)</td></tr>' +
-            '<tr><td>Spawn</td><td>' + esc(v.spawn) + '</td></tr>' +
-            '<tr><td>Substrate</td><td class="wrap">' + esc(recipeShort) + '</td></tr>' +
-            (weight ? '<tr><td>Substrate wt</td><td>' + weight + ' g</td></tr>' : '') + '</table>' +
-          '</div><div class="write">' + boxes + '</div></div>' +
-        '<div class="qr">' + svg + '</div></div>';
-      sheet.appendChild(label);
-    }
+    // preview: these labels on fresh sheets (the Print tab places them after whatever else is waiting)
+    var per = MQLabels.perPage('bags'), sheets = Math.ceil(n / per);
+    $('previewHead').textContent = 'Preview - ' + n + ' label' + (n === 1 ? '' : 's') + ', ' + sheets + ' A4 sheet' + (sheets === 1 ? '' : 's');
+    out.innerHTML = MQLabels.sheets('bags', item.units.map(function (k) { return { item: item, k: k }; }));
   }
   // picking a nutrition type sets its usual % (Wheat Bran 15, Soy Hull 50 - editable in Settings)
   function setPctDefault() {
     var pct = MQDefaults.load().nutritionPct[el.nutrition.value];
     if (pct) el.nutriPct.value = pct;
   }
-  el.nutrition.addEventListener('input', setPctDefault);
-  ids.forEach(function (id) { el[id].addEventListener('input', render); });
-
-  // Species: the browser only lists choices that match what is typed, so empty the box while it is
-  // being picked from and put the old value back if nothing was chosen.
-  var keptSpecies = '';
-  el.species.addEventListener('focus', function () {
-    keptSpecies = this.value; this.placeholder = keptSpecies; this.value = '';
-  });
-  el.species.addEventListener('blur', function () {
-    if (!this.value.trim()) this.value = keptSpecies;
-    this.placeholder = '';
-    if (this.value !== keptSpecies) syncPrefix();
-    render();
-  });
-  el.species.addEventListener('input', function () {
-    if (SPECIES_CODE[this.value.trim().toLowerCase()]) { syncPrefix(); render(); }   // picked from the list
-  });
-
-  // Batch # starts with a species code (LM-26-B02). Swap just those letters when the species changes.
-  var SPECIES_CODE = { "lion's mane (h. erinaceus)": 'LM', 'king oyster (p. eryngii)': 'KO', 'reishi (g. lucidum)': 'GL' };
-  function speciesCode(name) {
-    var known = SPECIES_CODE[name.trim().toLowerCase()];
-    if (known) return known;
-    // any other species: initials of the first two words, or the first two letters of a single word
-    var words = name.split('(')[0].replace(/[^A-Za-z\s]/g, '').trim().split(/\s+/).filter(Boolean);
-    if (!words.length) return '';
-    var c = (words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 2)).toUpperCase();
-    return /^(LC|SP|AG)$/.test(c) ? c[0] + 'X' : c;   // reserved for liquid culture, spawn and agar ids
-  }
-  // Species defaults (days to fruiting at 24 C, recipe, substrate weight) come from defaults.js and
-  // can be changed in the app: Settings > Species defaults. Other species keep whatever is typed.
-  function syncPrefix() {
-    var d = MQDefaults.forSpecies(el.species.value);
+  // a species picked: its defaults, the next batch number, its spawn bags first
+  function speciesChanged() {
+    var d = MQDefaults.forSpecies(val('species'));
     if (d) {
       el.days.value = d.days; el.pellets.value = d.pellets; el.nutrition.value = d.nutrition;
       el.gypsum.value = d.gypsum; el.weight.value = d.weight;
       setPctDefault();
     }
-    var code = speciesCode(el.species.value);
-    if (!code) return;
-    var b = el.batch.value.trim();
-    el.batch.value = /^[A-Za-z]+(?=-|$)/.test(b) ? b.replace(/^[A-Za-z]+/, code) : b;
+    typed = false; autoBatch();
+    fillSpawnList();
   }
-  el.species.addEventListener('keydown', function (e) {
-    // start editing the current name instead of retyping it
-    if (!this.value && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Backspace')) { this.value = keptSpecies; e.preventDefault(); }
+  el.nutrition.addEventListener('input', setPctDefault);
+  ['company', 'days', 'spawn', 'bags', 'pellets', 'nutrition', 'nutriPct', 'gypsum', 'weight'].forEach(function (id) { el[id].addEventListener('input', render); });
+  el.batch.addEventListener('input', function () { typed = this.value.trim().toUpperCase() !== nextBatch(); render(); });
+  el.inoc.addEventListener('input', function () { if (!typed) autoBatch(); render(); });
+
+  // Species and spawn: the browser only lists choices that match what is typed, so the box is emptied while
+  // it is picked from (the old value shows greyed) and the old value comes back if nothing was chosen.
+  // An arrow key or Backspace in the empty box brings the old value back to edit it.
+  // The spawn box can be emptied on purpose: typed empty, it stays empty.
+  var kept = {};
+  function pickBox(input, changed, canBeEmpty) {
+    kept[input.id] = input.value;
+    input.dataset.ph = input.placeholder;
+    input.addEventListener('focus', function () {
+      kept[input.id] = input.value; input.dataset.edited = '';
+      input.placeholder = input.value || input.dataset.ph; input.value = '';
+    });
+    input.addEventListener('input', function () { input.dataset.edited = '1'; });
+    input.addEventListener('blur', function () {
+      if (!input.value.trim() && !(canBeEmpty && input.dataset.edited)) input.value = kept[input.id];
+      input.placeholder = input.dataset.ph;
+      if (input.value !== kept[input.id]) { kept[input.id] = input.value; changed(); }
+      render();
+    });
+    input.addEventListener('keydown', function (e) {
+      if (!input.value && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Backspace')) { input.value = kept[input.id]; input.dataset.edited = '1'; e.preventDefault(); }
+    });
+  }
+  // a box's value, also while it is emptied for picking: the species stays the one in use until another is picked
+  function val(id) {
+    var i = el[id];
+    if (document.activeElement !== i || !(id in kept)) return i.value;
+    return id === 'species' ? kept.species : i.value || i.dataset.edited ? i.value : kept[id];
+  }
+  pickBox(el.species, speciesChanged);
+  el.species.addEventListener('input', function () {
+    var v = this.value.trim().toLowerCase();
+    if (SPECIES.some(function (x) { return x.name.toLowerCase() === v; })) { kept.species = this.value; speciesChanged(); render(); }   // picked from the list
   });
-  // ---------- Add to tracker ----------
-  // Same address as TRACKER_URL in app.js - keep the two in step if the script is redeployed to a new URL.
-  var TRACKER_URL = 'https://script.google.com/macros/s/AKfycbwfLHzk_PuJ6jg2eHLCgG_A_QxPE2lH_K8tjVcDEoHnPRFIgH1Nd92xH8c3sKLU7cbc/exec';
-  var current = null;          // batch details shown on the sheet right now
-  var printedKey = '';         // details of the sheet that was last printed
+  pickBox(el.spawn, function () {}, true);
+
+  // ---------- Send to Print, then Add to tracker ----------
+  var sentKey = '';            // details last sent to the Print tab
   var addedKey = '';           // details last added to the tracker
-  var addBtn = document.getElementById('addTracker'), tMsg = document.getElementById('trackerMsg');
+  var addBtn = $('addTracker'), tMsg = $('trackerMsg');
   function keyOf(b) { return b ? JSON.stringify(b) : ''; }
   function updateAddBtn() {
     var k = keyOf(current);
-    addBtn.classList.toggle('ok', !!k && k === addedKey);
     if (k && k === addedKey) { addBtn.disabled = true; addBtn.textContent = 'Added to tracker ✓'; return; }
     addBtn.textContent = 'Add to tracker';
-    addBtn.disabled = !k || k !== printedKey;
-    addBtn.title = addBtn.disabled ? 'Print this batch first' : '';
+    addBtn.disabled = !k || k !== sentKey;
+    addBtn.title = addBtn.disabled ? 'Send this batch to print first' : '';
   }
-  window.addEventListener('afterprint', function () { printedKey = keyOf(current); updateAddBtn(); });
-  addBtn.addEventListener('click', function () {
-    var b = current; if (!b || keyOf(b) !== printedKey) return;
-    addBtn.disabled = true; addBtn.textContent = 'Adding…'; tMsg.textContent = '';
+  function post(b) {
     // text/plain keeps this a simple request, which Apps Script accepts without a CORS preflight
-    fetch(TRACKER_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                         body: JSON.stringify({ app: 'mycoqr', action: 'addBatch', batch: b }) })
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        if (!j || !j.ok) throw new Error(j && j.error || 'rejected');
+    return fetch(TRACKER_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                                body: JSON.stringify({ app: 'mycoqr', action: 'addBatch', batch: b }) }).then(function (r) { return r.json(); });
+  }
+  addBtn.addEventListener('click', function () {
+    var b = current; if (!b || keyOf(b) !== sentKey) return;
+    addBtn.disabled = true; addBtn.textContent = 'Checking…'; tMsg.textContent = '';
+    // a batch # already in the tracker would have its row changed: ask first
+    getJson('batch=' + encodeURIComponent(b.batch)).catch(function () { return null; }).then(function (j) {
+      if (j && j.ok && j.found) {
+        var t = j.batch || {}, what = [t.species, isIso(t.inoc) ? 'inoculated ' + MQLabels.longDate(t.inoc) : '', t.bags ? t.bags + ' bags' : ''].filter(Boolean).join(', ');
+        if (!confirm(b.batch + ' is already in the tracker' + (what ? ' (' + what + ')' : '') + '.\n\nChange that batch to the details on this page?')) {
+          updateAddBtn(); tMsg.textContent = 'Not added. Pick the next number (under Batch #) and send the labels again.'; return;
+        }
+      }
+      addBtn.textContent = 'Adding…';
+      return post(b).then(function (r) {
+        if (!r || !r.ok) throw new Error(r && r.error || 'rejected');
         addedKey = keyOf(b); updateAddBtn();
-        var where = j.tab ? ' (' + j.tab + ' tab, row ' + j.row + ')' : '';
-        tMsg.textContent = 'Batch ' + b.batch + (j.existed ? ' was already in the tracker - details updated' + where + '.' : ' added to the tracker' + where + '. Phones can now scan its bags.');
-      })
-      .catch(function (err) {
-        updateAddBtn();
-        tMsg.textContent = navigator.onLine ? 'Could not add the batch (' + err.message + '). Try again.' : 'No internet - connect and try again.';
+        if (!mineIds[b.batch]) mine.push({ batch: b.batch, species: shortSp(b.species), inoc: b.inoc, days: b.days, spawn: b.spawn, bags: b.bags,
+                                          recipe: b.recipe, weight: b.weight, grams: 0, harvested: 0, discarded: 0 });
+        mineIds[b.batch] = 1;
+        var where = r.tab ? ' (' + r.tab + ' tab, row ' + r.row + ')' : '';
+        tMsg.textContent = 'Batch ' + b.batch + (r.existed ? ' was already in the tracker - details updated' + where + '.' : ' added to the tracker' + where + '. Phones can now scan its bags.');
+        showInfo();
       });
+    }).catch(function (err) {
+      updateAddBtn();
+      tMsg.textContent = navigator.onLine ? 'Could not add the batch (' + err.message + '). Try again.' : 'No internet - connect and try again.';
+    });
   });
   var openedOn = el.inoc.value;
-  document.getElementById('print').addEventListener('click', function () {
+  // Send to Print: queue these labels for the Print tab and open it (the same tab every time)
+  $('print').addEventListener('click', function () {
     var today = isoDate(new Date());
-    if (el.inoc.value === openedOn && openedOn !== today) { el.inoc.value = openedOn = today; render(); }
-    window.print();
+    if (el.inoc.value === openedOn && openedOn !== today) { el.inoc.value = openedOn = today; if (!typed) autoBatch(); render(); }   // left open overnight
+    if (!item) return;
+    var r = MQPrint.add(item);
+    sentKey = keyOf(current); updateAddBtn();
+    var how = MQPrint.open();
+    tMsg.textContent = item.units.length + ' label' + (item.units.length === 1 ? '' : 's') + ' for ' + item.batch +
+      (r.replaced ? ' were already waiting - updated' : ' sent') + ' to the Print tab' +
+      (how ? '' : ' (the browser blocked the new tab: allow pop-ups for this site, or open Home > Print)') + '. Now Add to tracker.';
   });
+
+  autoBatch();
+  fillSpawnList();
   render();
+  loadGrow();
+  loadSpawn();
 })();
 </script>
 </body>
