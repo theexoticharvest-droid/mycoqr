@@ -20,11 +20,14 @@ var TAB = 'Entries';
 var BATCH_TAB = 'Grow Room';   // the tab batches are written to (one row per batch)
 
 function doPost(e) {
+  var data;
+  try { data = JSON.parse(e.postData.contents); } catch (err) { return reply({ ok: false, error: 'bad request' }); }
+  if (!data || data.app !== 'mycoqr') return reply({ ok: false, error: 'bad request' });
+  // costs and purchases (read-only, passcode needed): no lock, so entries from other phones are not held up
+  if (data.action === 'costs') { try { return reply(costsData(data.key)); } catch (err) { return reply({ ok: false, error: String(err) }); } }
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    var data = JSON.parse(e.postData.contents);
-    if (data.app !== 'mycoqr') return reply({ ok: false, error: 'bad request' });
     if (data.action === 'addBatch') {
       var kind = data.batch && CULTURES[data.batch.kind] ? data.batch.kind : '';
       return reply(kind ? addCulture(kind, data.batch) : addBatch(data.batch || {}));
@@ -439,6 +442,67 @@ function cultureList(kind) {
 function batchSheet() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   return ss.getSheetByName(BATCH_TAB) || ss.insertSheet(BATCH_TAB);
+}
+
+// ---------- Costs and ingredient lots: the owner's other workbook ----------
+// The "Mycology Tracker" workbook holds the cost model (Unit Economics tab: rates and per-unit costs) and every purchase
+// (Expenses tab). This script reads both for the app - only when the phone gives the passcode, because this script's
+// address is public. One-time setup, in this script's Project Settings > Script properties (not in this file, which is public):
+//   MYCOLOGY_SHEET_ID  the id in that workbook's address (between /d/ and /edit)
+//   COSTS_PASSCODE     any passcode (8 characters or more); typed once per phone in the app's Settings
+// POST {app: 'mycoqr', action: 'costs', key} -> {ok, rates: [{label, values}], purchases: [{d, item, vendor, qty, cost, extra, total}]}
+// Wrong passcodes are counted: 20 in an hour lock the costs for that hour.
+function costsData(key) {
+  var P = PropertiesService.getScriptProperties(), want = P.getProperty('COSTS_PASSCODE') || '', sid = P.getProperty('MYCOLOGY_SHEET_ID') || '';
+  if (!want || !sid) return { ok: false, error: 'setup', missing: [want ? '' : 'COSTS_PASSCODE', sid ? '' : 'MYCOLOGY_SHEET_ID'].filter(String) };
+  var cache = CacheService.getScriptCache(), fails = Number(cache.get('costsFails')) || 0;
+  if (fails >= 20) return { ok: false, error: 'locked' };
+  if (String(key || '') !== want) { cache.put('costsFails', String(fails + 1), 3600); Utilities.sleep(1000); return { ok: false, error: 'passcode' }; }
+  var ss;
+  try { ss = SpreadsheetApp.openById(String(sid).trim()); } catch (err) { return { ok: false, error: 'open', detail: String(err).slice(0, 200) }; }
+  return { ok: true, rates: costRows(tabLike(ss, 'Unit Economics')), purchases: purchaseRows(tabLike(ss, 'Expenses')) };
+}
+// a tab by its name, spaces and case aside ("Inventory " = "inventory")
+function tabLike(ss, name) {
+  return ss.getSheets().filter(function (s) { return norm(s.getName()) === norm(name); })[0] || null;
+}
+// every label in the cost model with the numbers right of it, as {label, values}: "Pellets Rate (₹/kg)" -> [60],
+// "All-In Batch Cost (1.0 kg Spawn)" -> [in-house 38%, in-house 32%, vendor, target]
+function costRows(sh) {
+  var out = [];
+  if (!sh || sh.getLastRow() < 1) return out;
+  sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues().forEach(function (r) {
+    var cur = null;
+    r.forEach(function (v) {
+      if (typeof v === 'number') { if (cur) cur.values.push(Math.round(v * 10000) / 10000); }
+      else if (v instanceof Date) cur = null;
+      else if (String(v).trim()) { if (cur && cur.values.length) out.push(cur); cur = { label: String(v).trim().slice(0, 80), values: [] }; }
+    });
+    if (cur && cur.values.length) out.push(cur);
+  });
+  return out.slice(0, 300);
+}
+// the purchase log: date, item, vendor, quantity as typed ("25kg", "200+200"), cost, shipping and total. Who paid is left out.
+function purchaseRows(sh) {
+  var out = [];
+  if (!sh || sh.getLastRow() < 2) return out;
+  var n = sh.getLastRow(), w = sh.getLastColumn(), vals = sh.getRange(1, 1, n, w).getValues(), disp = sh.getRange(1, 1, n, w).getDisplayValues();
+  var head = vals[0].map(norm), col = {};
+  [['d', 'date'], ['item', 'item'], ['vendor', 'vendor'], ['qty', 'qty'], ['cost', 'cost'], ['extra', 'addcost'], ['total', 'total']].forEach(function (k) {
+    col[k[0]] = -1;
+    for (var i = 0; i < head.length && col[k[0]] < 0; i++) if (head[i].indexOf(k[1]) === 0) col[k[0]] = i;
+  });
+  if (col.item < 0) return out;
+  function num(row, k) { var v = col[k] >= 0 ? row[col[k]] : ''; return typeof v === 'number' ? Math.round(v * 100) / 100 : ''; }
+  for (var r = 1; r < n; r++) {
+    var item = String(vals[r][col.item] || '').trim();
+    if (!item) continue;
+    var d = col.d >= 0 ? vals[r][col.d] : '';
+    out.push({ d: d instanceof Date ? Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd') : '', item: item.slice(0, 80),
+               vendor: col.vendor >= 0 ? String(vals[r][col.vendor] || '').trim().slice(0, 40) : '', qty: col.qty >= 0 ? String(disp[r][col.qty] || '').trim().slice(0, 20) : '',
+               cost: num(vals[r], 'cost'), extra: num(vals[r], 'extra'), total: num(vals[r], 'total') });
+  }
+  return out;
 }
 
 // ---------- Rooms: one row per room per day ----------

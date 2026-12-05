@@ -13,7 +13,7 @@
 <!-- light / dark before the first paint (Settings > Appearance; Auto follows the phone) -->
 <script>try { var t = JSON.parse(localStorage.getItem('mq_cfg') || '{}').theme || 'auto';
   document.documentElement.setAttribute('data-theme', t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'); } catch (e) {}</script>
-<link rel="stylesheet" href="app.css?v=16">
+<link rel="stylesheet" href="app.css?v=17">
 </head>
 <body class="app">
 
@@ -174,7 +174,7 @@
       <div class="muted" id="syncLine" style="margin-top:8px;font-weight:600"></div>
       <button class="btn line small" id="syncNow">Sync now</button>
     </div>
-    <div class="hint" style="text-align:center">MycoQR v16</div>
+    <div class="hint" style="text-align:center">MycoQR v17</div>
   </section>
 
   <!-- Settings -->
@@ -190,6 +190,16 @@
       <h2>Trial features</h2>
       <div class="muted">New features to try on the farm. Switch off any that get in the way: this phone only, nothing in the tracker changes.</div>
       <div id="trials"></div>
+    </div>
+    <!-- costs and ingredient lots (trial features): from the Mycology Tracker workbook, with a passcode kept on this phone -->
+    <div class="card" id="costCard" hidden>
+      <h2>Costs and lots</h2>
+      <div class="muted">Costs and ingredient lots come from your Mycology Tracker workbook, through the tracker. The tracker's address is public, so they need a passcode: type it once on this phone.</div>
+      <div class="row" style="margin-top:10px">
+        <input type="password" id="costKey" autocomplete="off" placeholder="Costs passcode">
+        <button class="btn fit" id="costCheck" style="margin:0;min-height:48px">Check</button>
+      </div>
+      <div class="muted" id="costLine" style="margin-top:8px"></div>
     </div>
     <div class="card">
       <h2>Appearance</h2>
@@ -231,7 +241,7 @@
 
 <script src="vendor/jsQR.js"></script>
 <script src="defaults.js"></script>
-<script src="labelkit.js?v=16"></script>
-<script src="app.js?v=16"></script>
+<script src="labelkit.js?v=17"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>

@@ -69,7 +69,10 @@
     // wave 3 (picked 2026-12-05)
     ['rooms', 'Room readings', 'Temperature and humidity per room (the ESP sends a day average, or type one in), checked against what the bags in the room need'],
     ['strains', 'Strain library', 'Every culture line from its source: generations, and yield, BE and contamination by generation'],
-    ['spores', 'Spore library', 'Spore prints, swabs and syringes: where they came from, where they are kept, what they started']
+    ['spores', 'Spore library', 'Spore prints, swabs and syringes: where they came from, where they are kept, what they started'],
+    // wave 3, from the owner's Mycology Tracker workbook (needs the costs passcode in Settings)
+    ['lots', 'Ingredient lots', 'Each batch\'s pellets and supplement traced to the sack bought (Expenses tab, one sack at a time): contamination by sack, kilos left'],
+    ['costs', 'Costs', 'Cost per bag and per kg harvested, part by part, and what lost bags cost (Unit Economics rates and the prices paid)']
   ];
   function on(f) { return !cfg.off[f]; }
 
@@ -479,6 +482,7 @@
     if (view === 'data') {   // stats need every tracker read: start the stale ones first, so the page shows it is refreshing
       if (!overview || Date.now() - overview.at > 10 * 60000) loadOverview();
       CULT_KINDS.forEach(function (k) { if (!cult[k] || Date.now() - cult[k].at > 10 * 60000) loadCult(k); });
+      if (!costsDb || Date.now() - costsDb.at > 30 * 60000) loadCosts();
       renderData();
     }
     if (view === 'alerts') {
@@ -1264,6 +1268,7 @@
       dl([['Inoculated', esc(fmtDate(b.inoc)), age != null ? 'day ' + age : ''], ['Expected fruiting', exp ? esc(fmtDate(exp)) : '-', exp ? relDays(exp) : ''],
           on('mixPh') ? ['Mix pH', mix ? esc(String(mix.ph)) : '-', mix ? 'logged ' + fmtDate(mix.ts) : 'not logged'] : null,
           cond ? ['Rooms', esc(cond), 'daily averages while the bags were there', true] : null,
+          lotsCell(id), costCell(id),
           ['Spawn', b.spawn ? linkIds(b.spawn) : '-', '', true]]) + '</div>' +
       batchActs(id, s, open, pinTodo) +
       '<div class="card list"><div class="card-h"><h2>Bags</h2><span class="meta unitsMeta">' + (b.bags || 0) + '</span></div><div class="rows">' + rows + '</div></div>' +
@@ -1540,6 +1545,7 @@
     h += '</div>';
 
     if (on('pinning')) h += timingCard(D, names);
+    if (on('costs')) h += costsCard(D);   // trial feature: costs from the Mycology Tracker
 
     // biological efficiency: fresh weight per dry substrate, and what the dry weight is worked out from
     var beRows = names.filter(function (n) { return D.species[n].beDry > 0; }).map(function (n) {
@@ -1601,6 +1607,7 @@
       rateTag(rateLook(100)) + '<span>above</span><div class="hint">The rates count bags discarded for contamination' + (on('keep') ? ', and bags found contaminated and kept' : '') +
       '. Stalled and other losses are in the bar at the top; finished bags and used-up jars are not losses.</div></div></div>';
 
+    if (on('lots')) h += lotsCard(D);   // trial feature: ingredient lots
     if (on('lines')) h += linesCard(D);   // trial feature: culture-line totals
 
     // every batch with a harvest, newest first
@@ -1684,6 +1691,284 @@
       '<div class="pad muted">The middle value (median) of the bags in this period, so one slow bag does not pull it.</div><div class="rows">' + rows.join('') + '</div></div>';
   }
 
+  // ---------- costs and ingredient lots (trial features costs, lots) ----------
+  // The owner's other workbook, the Mycology Tracker, has the cost model (Unit Economics tab) and every purchase (Expenses tab).
+  // The tracker script reads them for a phone that gives the passcode (Settings > Costs and lots), because the tracker's address is
+  // public. Owner 2026-12-05: "Read that sheet directly", "Passcode per phone", one sack at a time (the old sack is finished first),
+  // "Costs only for now" (no sale price yet).
+  var costsDb = load('mq_costs', null), costsBusy = false, costsErr = '';
+  // every substrate batch the tracker has, any age (GET ?grow=1): the sacks are counted from the first purchase on
+  var growAll = load('mq_growall', null), growBusy = false;
+  function costsOn() { return on('costs') || on('lots'); }
+  function costsErrText(e) {
+    return e === 'setup' ? 'The tracker script is not set up for costs yet: add MYCOLOGY_SHEET_ID and COSTS_PASSCODE in its Project Settings > Script properties.' :
+           e === 'passcode' ? 'Wrong passcode - check it in Settings > Costs and lots.' :
+           e === 'locked' ? 'Too many wrong passcodes: costs are locked for an hour.' :
+           e === 'open' ? 'The tracker script could not open the Mycology Tracker: check MYCOLOGY_SHEET_ID, and that the Google account that owns the tracker can open that workbook.' :
+           e === 'bad request' ? 'The tracker script is an older version without costs. It needs the new version.' :
+           e === 'offline' ? 'Could not reach the tracker.' : e ? 'Costs not read: ' + e : '';
+  }
+  // POST {action: 'costs', key} -> {ok, rates: [{label, values}], purchases: [{d, item, vendor, qty, cost, extra, total}]}
+  function loadCosts(loud) {
+    if (!costsOn() || !cfg.costKey || costsBusy) return;
+    if (!navigator.onLine) { if (loud) toast('No internet'); return; }
+    costsBusy = true; loadGrowAll();
+    fetch(TRACKER_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                         body: JSON.stringify({ app: 'mycoqr', action: 'costs', key: cfg.costKey }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        costsBusy = false;
+        if (!j || !j.ok) {
+          costsErr = (j && j.error) || 'tracker error';
+          if (costsErr === 'passcode' || costsErr === 'locked') { costsDb = null; localStorage.removeItem('mq_costs'); }
+        } else {
+          costsErr = '';
+          costsDb = { at: Date.now(), rates: j.rates || [], purchases: j.purchases || [] };
+          save('mq_costs', costsDb);
+        }
+        if (loud) toast(costsErr ? costsErrText(costsErr) : 'Costs read from the Mycology Tracker');
+        costsRedraw();
+      })
+      .catch(function () { costsBusy = false; costsErr = 'offline'; if (loud) toast('Could not reach the tracker'); costsRedraw(); });
+  }
+  function loadGrowAll() {
+    if (growBusy || !navigator.onLine || (growAll && Date.now() - growAll.at < 10 * 60000)) return;
+    growBusy = true;
+    fetch(TRACKER_URL + '?grow=1', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        growBusy = false;
+        if (j && j.ok && j.batches) { growAll = { at: Date.now(), batches: j.batches }; save('mq_growall', growAll); costsRedraw(); }
+      })
+      .catch(function () { growBusy = false; });
+  }
+  function costsRedraw() {
+    if (onView('data')) renderStats();
+    else if (onView('settings')) renderCostsSetting();
+    else if (onView('batches') && currentSubBatch && !editing('batches')) showBatch(currentSubBatch);
+  }
+  // Settings > Costs and lots: the passcode on this phone, and what the last read said
+  function renderCostsSetting() {
+    var card = $('#costCard'); if (!card) return;
+    card.hidden = !costsOn();
+    if ($('#costKey') !== document.activeElement) $('#costKey').value = cfg.costKey || '';
+    $('#costLine').textContent = !cfg.costKey ? 'Not set on this phone.' : costsBusy ? 'Reading…' : costsErr ? costsErrText(costsErr) :
+      costsDb ? 'Read ' + agoText(costsDb.at) + ': ' + plural(costsDb.rates.length, 'figure') + ' from Unit Economics, ' + plural(costsDb.purchases.length, 'purchase') + ' from Expenses.' :
+      'Not read yet - tap Check.';
+  }
+
+  // the cost model's figures, found by their label (Unit Economics tab)
+  function costRow(re) { return costsDb ? costsDb.rates.filter(function (x) { return re.test(x.label); })[0] || null : null; }
+  function costVal(re, i) { var r = costRow(re), v = r ? r.values[i || 0] : null; return v != null && isFinite(v) ? Number(v) : null; }
+  function costRates() {
+    if (!costsDb) return null;
+    var ac = costVal(/autoclave cost\s*\/\s*bag/i), pw = costVal(/electricity cost\s*\/\s*bag/i);
+    if (ac == null) { var ab = costVal(/autoclave batch cost/i), cp = costVal(/autoclave capacity/i); ac = ab && cp ? ab / cp : null; }
+    if (pw == null) { var bill = costVal(/monthly electricity bill/i), rc = costVal(/monthly room capacity/i); pw = bill && rc ? bill / rc : null; }
+    var dose = costRow(/inoculation dose/i), dm = dose ? /(\d+)\s*g\b/i.exec(dose.label) : null;
+    return { bag: costVal(/filter patch bag rate/i), pellets: costVal(/pellets? rate/i), bran: costVal(/wheat bran rate/i), soy: costVal(/soy.*rate/i),
+             grain: costVal(/(millet|grain).*rate/i), gypsum: costVal(/^gypsum/i), spawnOwn: costVal(/all-?in batch cost.*spawn/i, 0),
+             spawnBought: costVal(/all-?in batch cost.*spawn/i, 2), autoclave: ac, power: pw, doseG: dm ? +dm[1] : 150 };
+  }
+  function inr(x) { return x == null || !isFinite(x) ? '-' : '₹' + Math.round(x).toLocaleString('en-IN'); }
+
+  // what a purchase is: soy before pellets ("Soy Hull Pellets"), bran, grain, gypsum, then any pellets / sawdust
+  var LOT_KINDS = [['soy', /\bsoy|soya/i], ['bran', /\bbran\b/i], ['grain', /millet|varigalu|jowar|sorghum|\brye\b/i], ['gypsum', /gypsum/i],
+                   ['pellets', /pellet|bagasse|sawdust/i]];
+  // one product of a kind: pellets by brand; soy hull pellets ("Soy Chilka") apart from soy hull powder
+  function productOf(kind, text) {
+    var t = String(text || '');
+    if (kind === 'pellets') return /gfg|grow\s*fun/i.test(t) ? 'GFG pellets' : /\bmai\b/i.test(t) ? 'MAI pellets' : /rubber|\brb\b/i.test(t) ? 'Rubberwood pellets' : 'Pellets';
+    if (kind === 'soy') return /chilka|pellet/i.test(t) ? 'Soy hull pellets' : 'Soy hull';
+    return { bran: 'Wheat bran', grain: 'Grain', gypsum: 'Gypsum' }[kind];
+  }
+  // kilos of each product a substrate batch used, from its recipe ("GFG Hardwood Pellets + 15% Wheat Bran") and label weight:
+  // the dry share of the weight (Settings: wet mix, 60% water), the supplement's % of that, the pellets the rest
+  function batchNeeds(info) {
+    var r = String(info.recipe || ''), n = Number(info.bags) || 0, w = Number(info.weight) || labelWeight(info.batch, info.species) || 0;
+    if (!n || !w || !/pellet|sawdust|bagasse/i.test(r)) return [];
+    var dry = w / 1000 * dryShare(), m = /(\d+(?:\.\d+)?)\s*%\s*([a-z][a-z ]*)/i.exec(r), pct = m ? Math.min(90, +m[1]) / 100 : 0;
+    var out = [{ kind: 'pellets', product: productOf('pellets', r), kg: n * dry * (1 - pct) }];
+    var sk = m ? (/bran/i.test(m[2]) ? 'bran' : /soy/i.test(m[2]) ? 'soy' : '') : '';
+    if (sk) out.push({ kind: sk, product: productOf(sk, m[2]), kg: n * dry * pct });
+    return out;
+  }
+  // Every pellet, bran, soy hull and grain purchase is a sack (lot). Each substrate batch, oldest first, takes its kilos from the oldest
+  // sack of that product still in use, one sack at a time. A sack's size: its Qty ("25kg"), else its item text, else the price paid over
+  // the model's rate (a guess). A row with no date takes the date of the row above.
+  // -> {lots, q: {product: sacks oldest first}, cur: {product: index of the sack in use}, batch: {id: [{kind, product, kg, from: [{lot, kg}]}]}}
+  var lotsMemo = null;
+  function lotsModel() {
+    if (!costsDb) return null;
+    var key = [costsDb.at, growAll ? growAll.at : 0, overview ? overview.at : 0, cfg.water, cfg.beBasis, Object.keys(batches).length].join('|');
+    if (lotsMemo && lotsMemo.key === key) return lotsMemo.m;
+    var R = costRates() || {}, lots = [], prev = '';
+    costsDb.purchases.forEach(function (p, i) {
+      var d = /^\d{4}-\d{2}-\d{2}$/.test(p.d || '') ? p.d : prev;
+      if (d) prev = d;
+      var kind = '';
+      LOT_KINDS.some(function (k) { if (k[1].test(p.item)) { kind = k[0]; return true; } return false; });
+      if (!kind || !d) return;
+      var m = /(\d+(?:\.\d+)?)\s*kgs?\b/i.exec(String(p.qty || '')) || /(\d+(?:\.\d+)?)\s*kgs?\b/i.exec(p.item);
+      var paid = Number(p.total) || (Number(p.cost) || 0) + (Number(p.extra) || 0), rate = R[kind];
+      var kg = m ? +m[1] : paid && rate ? paid / rate : null;
+      lots.push({ key: 'L' + i, kind: kind, product: productOf(kind, p.item + ' ' + (p.vendor || '')), date: d, vendor: p.vendor || '', item: p.item,
+                  kg: kg, guess: !m, paid: paid, perKg: kg && paid ? paid / kg : null, used: 0, batches: {} });
+    });
+    var q = {};
+    lots.forEach(function (l) { (q[l.product] = q[l.product] || []).push(l); });
+    Object.keys(q).forEach(function (k) { q[k].sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }); });
+    var all = {}, list = [];
+    (growAll ? growAll.batches : []).forEach(function (b) { all[b.batch] = b; });
+    alertBatches().forEach(function (b) {
+      var o = all[b.batch] || {};
+      all[b.batch] = { batch: b.batch, species: b.species || o.species, inoc: b.inoc || o.inoc, bags: b.bags || o.bags, spawn: b.spawn || o.spawn || '',
+                       recipe: b.recipe || o.recipe || (batches[b.batch] || {}).recipe || '', weight: Number(b.weight) || Number(o.weight) || 0 };
+    });
+    Object.keys(all).forEach(function (id) { if (!isCulture(id) && /^\d{4}-\d{2}-\d{2}$/.test(all[id].inoc || '')) list.push(all[id]); });
+    list.sort(function (a, b) { return a.inoc < b.inoc ? -1 : a.inoc > b.inoc ? 1 : a.batch < b.batch ? -1 : 1; });
+    var cur = {}, out = {};
+    list.forEach(function (info) {
+      batchNeeds(info).forEach(function (need) {
+        var Q = q[need.product], row = { kind: need.kind, product: need.product, kg: need.kg, from: [] };
+        (out[info.batch] = out[info.batch] || []).push(row);
+        if (!Q || !Q.length) return;
+        var i = cur[need.product] || 0, left = need.kg, guard = 0;
+        if (Q[i].date > info.inoc) return;   // made before the first purchase of it in the log
+        while (left > 1e-9 && guard++ < 50) {
+          var L = Q[i], nx = i + 1 < Q.length && Q[i + 1].date <= info.inoc ? i + 1 : -1;
+          var room = L.kg != null ? L.kg - L.used : Infinity;
+          if (room <= 1e-9 && nx >= 0) { i = nx; continue; }
+          var take = nx >= 0 ? Math.min(left, room) : left;   // no newer sack bought by then: this one takes the rest (it was bigger than written)
+          L.used += take; left -= take; L.batches[info.batch] = 1;
+          row.from.push({ lot: L, kg: take });
+          if (left > 1e-9 && nx >= 0) i = nx;
+        }
+        cur[need.product] = i;
+      });
+    });
+    var res = { lots: lots, q: q, cur: cur, batch: out };
+    lotsMemo = { key: key, m: res };
+    return res;
+  }
+  // [part, name] of a bag's cost, in the order they are listed
+  var COST_PARTS = [['bag', 'Grow bag'], ['pellets', 'Pellets'], ['supp', 'Supplement'], ['gypsum', 'Gypsum'], ['spawn', 'Spawn'], ['autoclave', 'Autoclave run'],
+                    ['power', 'Electricity']];
+  // A substrate batch's cost per bag, part by part (₹): bag, autoclave run, electricity and gypsum at the cost model's rates; pellets and
+  // supplement at the price paid for the sacks they came from (the model's rate where no sack is known); spawn at the grams per bag in its
+  // Spawn Source ("150g", else the model's dose) times the in-house or bought spawn price. null with no rates.
+  function batchCost(info, lm) {
+    var R = costRates(), n = Number(info.bags) || 0;
+    if (!R || !n) return null;
+    var p = { bag: R.bag || 0, pellets: 0, supp: 0, gypsum: /no gypsum/i.test(info.recipe || '') ? 0 : R.gypsum || 0, spawn: 0, autoclave: R.autoclave || 0, power: R.power || 0 };
+    var needs = lm && lm.batch[info.batch] ? lm.batch[info.batch] : batchNeeds(info).map(function (x) { x.from = []; return x; });
+    needs.forEach(function (nd) {
+      var c = 0, got = 0;
+      nd.from.forEach(function (u) { if (u.lot.perKg != null) { c += u.kg * u.lot.perKg; got += u.kg; } });
+      c += Math.max(0, nd.kg - got) * (R[nd.kind] || 0);
+      p[nd.kind === 'pellets' ? 'pellets' : 'supp'] += c / n;
+    });
+    var sp = String(info.spawn || ''), g = /(\d{2,4})\s*g\b/i.exec(sp);
+    var own = !!refIn(sp) || /\(G\d+\)|\bG\d+\b|\bS-?\d|\bself\b|in-?house/i.test(sp), dose = g ? +g[1] : R.doseG, price = own ? R.spawnOwn : R.spawnBought;
+    p.spawn = price ? dose / 1000 * price : 0;
+    var per = 0;
+    Object.keys(p).forEach(function (k) { per += p[k]; });
+    return { perBag: per, parts: p, bags: n, total: per * n, own: own, dose: dose };
+  }
+  function batchInfo(id) {
+    var b = alertBatches().filter(function (x) { return x.batch === id; })[0], o = overviewBatch(id) || {};
+    return b ? { batch: id, species: b.species, inoc: b.inoc, bags: b.bags, spawn: b.spawn || '', recipe: b.recipe || o.recipe || (batches[id] || {}).recipe || '',
+                 weight: Number(b.weight) || Number(o.weight) || Number((batches[id] || {}).weight) || 0 } : null;
+  }
+  // Data > Costs: per bag, per kg harvested, what lost bags cost, part by part, and by species
+  function costsCard(D) {
+    var head = '<div class="card list"><div class="card-h"><h2>Costs</h2><span class="meta">' + (costsDb ? 'from the Mycology Tracker' : 'trial') + '</span></div>';
+    if (!cfg.costKey) return head + '<div class="pad muted">Type the costs passcode once on this phone: Settings > Costs and lots.</div></div>';
+    if (!costsDb) return head + '<div class="pad muted">' + esc(costsErr ? costsErrText(costsErr) : 'Reading costs…') + '</div></div>';
+    var R = costRates(), lm = lotsModel(), T = { bags: 0, total: 0, kg: 0, lostCost: 0, parts: {} }, bySp = {};
+    D.list.forEach(function (B) {
+      var info = batchInfo(B.id), c = info ? batchCost(info, lm) : null;
+      if (!c) return;
+      T.bags += B.bags; T.total += c.perBag * B.bags; T.kg += B.grams / 1000; T.lostCost += c.perBag * B.lostN;
+      COST_PARTS.forEach(function (k) { T.parts[k[0]] = (T.parts[k[0]] || 0) + c.parts[k[0]] * B.bags; });
+      var S = bySp[B.name] || (bySp[B.name] = { bags: 0, total: 0, kg: 0 });
+      S.bags += B.bags; S.total += c.perBag * B.bags; S.kg += B.grams / 1000;
+    });
+    if (!T.bags) return head + '<div class="pad muted">No substrate batches in this period.</div></div>';
+    var per = T.total / T.bags, top = 0;
+    COST_PARTS.forEach(function (k) { top = Math.max(top, (T.parts[k[0]] || 0) / T.bags); });
+    var note = { bag: 'filter patch bag, ' + inr(R.bag) + ' each', pellets: 'at the price paid per kg for the sack used', supp: 'wheat bran or soy hull, at the price paid for the sack used',
+                 gypsum: inr(R.gypsum) + ' a bag, none where the recipe says no gypsum', spawn: 'grams per bag x ' + inr(R.spawnOwn) + '/kg made here or ' + inr(R.spawnBought) + '/kg bought',
+                 autoclave: 'a run shared by the bags in it', power: 'the month\'s bill over the bags made in a month' };
+    var h = head + '<div class="pad"><div class="stats" style="margin-top:0"><div><b>' + inr(per) + '</b><span>Per bag</span></div>' +
+      '<div><b>' + (T.kg ? inr(T.total / T.kg) : '-') + '</b><span>Per kg harvested</span></div>' +
+      '<div><b>' + inr(T.lostCost) + '</b><span>Lost bags</span></div><div><b>' + inr(T.total) + '</b><span>All bags</span></div></div></div>' +
+      '<div class="subh">Per bag, part by part<span>average</span></div><div class="rows">' + COST_PARTS.filter(function (k) { return T.parts[k[0]]; }).map(function (k) {
+        var v = T.parts[k[0]] / T.bags;
+        return mrow(esc(k[1]), esc(inr(v) + ' - ' + Math.round(100 * v / per) + '%'), barHtml([[v, 'gr', k[1] + ': ' + inr(v)]], top, k[1] + ': ' + inr(v)), esc(note[k[0]]));
+      }).join('') + '</div>';
+    var sps = Object.keys(bySp).sort();
+    if (sps.length > 1) h += '<div class="subh">By species</div><div class="rows">' + sps.map(function (s) {
+      var S = bySp[s];
+      return mrow(esc(s), esc(inr(S.total / S.bags) + ' a bag'), '', esc((S.kg ? inr(S.total / S.kg) + ' per kg harvested' : 'nothing harvested yet') + ', ' + plural(S.bags, 'bag')));
+    }).join('') + '</div>';
+    return h + '<div class="pad hint" style="padding-top:10px">' + esc('Per kg harvested = what all the bags cost over what they gave so far. Lost bags = bags lost to contamination, ' +
+      'stall or other, at their cost. Rates from the Unit Economics tab and purchases from the Expenses tab, read ' + agoText(costsDb.at) + '.') + '</div></div>';
+  }
+  // Data > Ingredient lots: every sack, which is in use and roughly what is left, then contamination by sack for this period's batches
+  function lotsCard(D) {
+    var head = '<div class="card list"><div class="card-h"><h2>Ingredient lots</h2><span class="meta">one sack at a time</span></div>';
+    if (!cfg.costKey) return on('costs') ? '' : head + '<div class="pad muted">Type the costs passcode once on this phone: Settings > Costs and lots.</div></div>';
+    if (!costsDb) return on('costs') ? '' : head + '<div class="pad muted">' + esc(costsErr ? costsErrText(costsErr) : 'Reading purchases…') + '</div></div>';
+    var lm = lotsModel();
+    if (!lm || !lm.lots.length) return head + '<div class="pad muted">No pellet, bran, soy hull or grain purchases found in the Expenses tab.</div></div>';
+    var h = head + '<div class="rows">';
+    Object.keys(lm.q).sort().forEach(function (prod) {
+      var Q = lm.q[prod], ci = lm.cur[prod], left = 0, known = true, counted = Q[0].kind !== 'grain' && Q[0].kind !== 'gypsum';   // grain goes into spawn: not counted
+      Q.forEach(function (L, i) { if (ci == null || i >= ci) { if (L.kg == null) known = false; else left += Math.max(0, L.kg - L.used); } });
+      Q.slice().reverse().slice(0, 4).forEach(function (L) {
+        var i = Q.indexOf(L), st = ci == null ? ['Not opened', 'blue'] : i < ci || (L.kg != null && L.used >= L.kg - 1e-9 && i < Q.length - 1) ? ['Used up', ''] :
+                                   i === ci ? ['In use', 'green'] : ['Not opened', 'blue'];
+        var nb = Object.keys(L.batches).length;
+        h += row({ title: prod + ' - bought ' + fmtDate(L.date), sub: esc([L.vendor, L.kg != null ? fmt1(L.kg) + ' kg' + (L.guess ? ' (from the price)' : '') : 'size not known',
+                   L.perKg ? inr(L.perKg) + '/kg with shipping' : '', counted ? (nb ? 'in ' + plural(nb, 'batch', 'batches') : 'no batch yet') : ''].filter(Boolean).join(', ')),
+                   end: counted ? pill(st[0], st[1]) : '' });
+      });
+      h += noneRow(counted ? prod + ': about ' + fmt1(left) + ' kg left' + (known ? '' : ' (plus sacks of unknown size)') + ' - worked out from the batches made since' :
+                             prod + ': what goes into spawn is not counted yet, so no kilos left are worked out');
+    });
+    h += '</div>';
+    var inP = {};
+    D.list.forEach(function (B) { inP[B.id] = B; });
+    var rr = lm.lots.filter(function (L) { return Object.keys(L.batches).some(function (id) { return inP[id]; }); }).map(function (L) {
+      var T = lossTally(L.key), ids = Object.keys(L.batches).filter(function (id) { return inP[id]; });
+      ids.forEach(function (id) { var B = inP[id]; T.bags += B.bags; T.batches++; addLoss(T, B); });
+      return { name: esc(L.product + ', ' + shortDate(L.date)), n: T.bags, t: T, unit: 'bag', sub: plural(ids.length, 'batch', 'batches') + (L.vendor ? ' - ' + L.vendor : '') };
+    });
+    h += rateRows('Contamination by sack', rr);
+    return h + '<div class="pad hint" style="padding-top:10px">' + esc('Each purchase of pellets, bran, soy hull or grain in the Expenses tab is a sack. Every batch, oldest first, ' +
+      'takes its kilos (label weight x the dry share x the recipe\'s %) from the oldest sack of that product still in use. Kilos left are an estimate: compare with the Inventory tab.') +
+      '</div></div>';
+  }
+  // batch page details: the sacks its pellets and supplement came from, and what it cost
+  function lotsCell(id) {
+    if (!on('lots') || !costsDb) return null;
+    var lm = lotsModel(), rows = lm && lm.batch[id];
+    if (!rows || !rows.length) return null;
+    return ['Ingredient lots', esc(rows.map(function (r) {
+      return r.product + ': ' + (r.from.length ? r.from.map(function (u) { return 'bought ' + shortDate(u.lot.date) + (u.lot.vendor ? ' (' + u.lot.vendor + ')' : ''); }).join(' + ') :
+                                                'bought before the purchase log starts');
+    }).join('; ')), 'one sack at a time, oldest first', true];
+  }
+  function costCell(id) {
+    if (!on('costs') || !costsDb) return null;
+    var info = batchInfo(id), c = info ? batchCost(info, lotsModel()) : null;
+    if (!c) return null;
+    var kgH = batchSum(id).grams / 1000;
+    return ['Cost', esc(inr(c.perBag) + ' a bag'), inr(c.total) + ' for ' + plural(c.bags, 'bag') + (kgH ? ', ' + inr(c.total / kgH) + ' per kg harvested so far' : '') +
+            ' (spawn ' + c.dose + ' g a bag, ' + (c.own ? 'made here' : 'bought') + ')', true];
+  }
+
   // ---------- species defaults (used by the Labels page; defaults.js) ----------
   function opts(list, cur, names) {
     return list.map(function (v, i) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(names ? names[i] : v) + '</option>'; }).join('');
@@ -1743,6 +2028,7 @@
   }
   function renderSettings() {
     renderTrials();
+    renderCostsSetting();
     renderDefaults();
     $('#device').value = cfg.device || '';
     $('#removeHours').value = String(cfg.removeHours);
@@ -3475,6 +3761,8 @@
     var f = e.target.dataset ? e.target.dataset.trial : ''; if (!f) return;
     if (e.target.checked) delete cfg.off[f]; else cfg.off[f] = true;
     save('mq_cfg', cfg); refreshAlerts();
+    if ((f === 'costs' || f === 'lots') && e.target.checked) loadCosts();
+    if (f === 'costs' || f === 'lots') renderCostsSetting();
     toast(FEATURES.filter(function (x) { return x[0] === f; })[0][1] + (e.target.checked ? ' on' : ' off'));
   });
   // Bulk scanner: the weight typed next to each bag, and the note, are kept as they are typed
@@ -3486,6 +3774,12 @@
     saveScanList(); scanSaveState();
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.gbag) e.target.blur(); });
+  // Settings > Costs and lots: the passcode is kept on this phone only; Check reads the costs with it
+  $('#costKey').addEventListener('input', function () { cfg.costKey = this.value.trim(); save('mq_cfg', cfg); costsErr = ''; renderCostsSetting(); });
+  $('#costCheck').addEventListener('click', function () {
+    if (!cfg.costKey) { toast('Type the passcode first'); $('#costKey').focus(); return; }
+    loadCosts(true); renderCostsSetting();
+  });
   $('#removeHours').addEventListener('change', function () { cfg.removeHours = Number(this.value) || 0; save('mq_cfg', cfg); autoRemove(); });
   $('#theme').addEventListener('change', function () { cfg.theme = this.value; save('mq_cfg', cfg); applyTheme(); });
   $('#alertRefresh').addEventListener('click', function () { loadOverview(true); });
@@ -3565,7 +3859,7 @@
       })
       .catch(function () { syncing = false; updateSyncUi(); if (loud) toast('Sync failed - will retry'); });
   }
-  window.addEventListener('online', function () { checkBatches(); sync(); loadOverview(); CULT_KINDS.forEach(function (k) { loadCult(k); }); loadRooms(); });
+  window.addEventListener('online', function () { checkBatches(); sync(); loadOverview(); CULT_KINDS.forEach(function (k) { loadCult(k); }); loadRooms(); loadCosts(); });
   // the Print tab (another tab of this browser) clears or adds labels: keep the Home count right
   window.addEventListener('storage', function (e) { if (/^mq_print/.test(e.key || '') && onView('home')) renderCultTiles(); });
 
@@ -3795,4 +4089,5 @@
   loadOverview();
   CULT_KINDS.forEach(function (k) { loadCult(k); });
   loadRooms();
+  loadCosts();
 })();
