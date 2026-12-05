@@ -25,7 +25,11 @@
   if ([30, 90, 180].indexOf(cfg.statDays) < 0) cfg.statDays = 180;   // Data: batches inoculated in the last 30 / 90 / 180 days
   if (cfg.beBasis !== 'dry') cfg.beBasis = 'wet';      // Data: the substrate weight on the labels is the wet (hydrated) or the dry weight
   if (!(cfg.water >= 0 && cfg.water <= 90)) cfg.water = 60;   // % water in the wet mix, for biological efficiency
+  if (!cfg.off || typeof cfg.off !== 'object') cfg.off = {};   // trial features switched off on this phone: {key: true} (Settings)
+  if (!cfg.flt || typeof cfg.flt !== 'object') cfg.flt = {};   // list filters: {sub / AG / LC / SP: {sp: species, st: 'active' | 'done'}}
+  if (cfg.scanMode !== 'many') cfg.scanMode = 'one';           // Scan: open each label, or put many on a list (bulk scanner)
   var remote = {};   // batch id -> {bag id -> {harvests, fruiting, discard}} as last read from the tracker (not stored)
+  var lookedAt = {};   // batch id -> when the tracker was last asked about it (?batch=)
   // Google Sheets tracker (Apps Script web app). Built in so phones need no setup; change here if redeployed.
   var TRACKER_URL = 'https://script.google.com/macros/s/AKfycbwfLHzk_PuJ6jg2eHLCgG_A_QxPE2lH_K8tjVcDEoHnPRFIgH1Nd92xH8c3sKLU7cbc/exec';
   function persist() { save('mq_batches', batches); save('mq_events', events); }
@@ -39,6 +43,19 @@
                 spawnGap: 7,         // spawn bag past its expected ready date and still not fully colonised
                 spawnUseGap: 14,     // spawn bag fully colonised this long ago and not used
                 spawnLeftGap: 7 };   // spawn bag part used and left this long since the last use
+  // Trial features (owner 2026-12-05: "how will we know if its good to have or not if we dont try first?"). All on by default;
+  // each can be switched off per phone in Settings > Trial features, so what does not help on the farm can go. [key, name, what]
+  var FEATURES = [
+    ['batchActs', 'Whole-batch actions', 'Substrate batch page: send every incubating bag to fruiting, or finish the rest, in one go (with undo)'],
+    ['nextFlush', 'Next-flush estimate', 'Bag page and Today: when the next harvest is due for a species that fruits again (Lion\'s Mane); no "remove" reminder while it is still to come'],
+    ['beBag', 'BE per bag', 'Bag page and a batch\'s bag list: biological efficiency of each bag, rated against the farm\'s own average for the species'],
+    ['stageTap', 'Tap the stage bar', 'Tap a count under a stage bar (incubating, fruiting, discarded...) to see only those bags, jars or plates'],
+    ['filters', 'List filters', 'Substrate, agar, LC and spawn lists: show one species, and active or finished batches'],
+    ['activity', 'Activity from every phone', 'Home: the latest entries from all phones with the phone\'s name, and a day-by-day list'],
+    ['lines', 'Culture-line totals', 'Agar, LC and spawn batch pages, and Data: what each culture went on to produce'],
+    ['bulkScan', 'Bulk scanner', 'Scan: put many labels on a list in a row, then save one action for all (fruiting, harvest weights, discard, stage)']
+  ];
+  function on(f) { return !cfg.off[f]; }
 
   // ---------- helpers ----------
   function esc(s) {
@@ -97,7 +114,8 @@
     grain: '<path d="M8 3h8l-1 3H9z"/><path d="M9 6c-3 2-4 5-4 9a6 6 0 0 0 6 6h2a6 6 0 0 0 6-6c0-4-1-7-4-9"/><circle cx="10" cy="13" r="1"/><circle cx="14" cy="15" r="1"/><circle cx="12" cy="18" r="1"/><circle cx="14" cy="11" r="1"/>',
     block: '<path d="M7 3h10l1 4H6z"/><rect x="5" y="7" width="14" height="14" rx="2"/>',
     fridge: '<rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M6 10h12M9 5.5v2M9 13v3"/>',
-    refresh: '<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/>'
+    refresh: '<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/>',
+    plate: '<circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.6"/><circle cx="14.5" cy="14" r="2.2"/>'
   };
   function ic(n, cls) {
     return '<svg' + (cls ? ' class="' + cls + '"' : '') + ' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[n] || '') + '</svg>';
@@ -151,13 +169,37 @@
   function unitTone(st) {
     return st.done ? CAT_TONE[unitCat(st)] : st.label === 'In fridge' ? 'teal' : st.ready ? 'green' : st.stage === 'No growth yet' ? 'amber' : 'blue';
   }
-  // a bar split by how many jars / bags are in each state, with the counts under it
-  function stageBar(n, names) {
+  // a bar split by how many jars / bags are in each state, with the counts under it.
+  // tap (trial feature stageTap): each part and count can be tapped to list only those units (data-scat = the state)
+  function stageBar(n, names, tap) {
     var keys = ['grow', 'fruit', 'ready', 'done', 'lost'], total = 0;
+    tap = !!tap && on('stageTap');
     keys.forEach(function (k) { total += n[k] || 0; });
     if (!total) return '';
-    return '<div class="sbar">' + keys.map(function (k) { return n[k] ? '<i class="s-' + k + '" style="width:' + (100 * n[k] / total) + '%"></i>' : ''; }).join('') + '</div>' +
-      '<div class="legend">' + keys.map(function (k) { return n[k] ? '<span class="s-' + k + '"><em><b>' + n[k] + '</b> ' + esc(names[k]) + '</em></span>' : ''; }).join('') + '</div>';
+    var at = function (k) { return tap ? ' data-scat="' + k + '"' : ''; };
+    return '<div class="sbar' + (tap ? ' taps' : '') + '">' + keys.map(function (k) { return n[k] ? '<i class="s-' + k + '"' + at(k) + ' style="width:' + (100 * n[k] / total) + '%"></i>' : ''; }).join('') + '</div>' +
+      '<div class="legend">' + keys.map(function (k) {
+        if (!n[k]) return '';
+        var label = '<em><b>' + n[k] + '</b> ' + esc(names[k]) + '</em>';
+        return tap ? '<button type="button" class="s-' + k + '"' + at(k) + ' aria-pressed="false">' + label + '</button>' : '<span class="s-' + k + '">' + label + '</span>';
+      }).join('') + '</div>';
+  }
+  // which state a batch page lists (stageTap): {id: batch, cat: state, fresh: just set by tapping a list card's bar}
+  var stageCat = { id: '', cat: '' };
+  // show only the rows (data-cat) in the state picked on a batch page, and light its part of the bar
+  function applyStageFilter(page) {
+    var id = page.id === 'v-batches' ? currentSubBatch : currentCultBatch, cat = stageCat.id === id ? stageCat.cat : '', shown = 0;
+    if (cat && !page.querySelector('.legend [data-scat="' + cat + '"]')) cat = stageCat.cat = '';   // none left in that state: all of them
+    [].forEach.call(page.querySelectorAll('.rows [data-cat]'), function (r) { r.hidden = !!cat && r.dataset.cat !== cat; if (!r.hidden) shown++; });
+    [].forEach.call(page.querySelectorAll('.sbar [data-scat], .legend [data-scat]'), function (b) {
+      var o = b.dataset.scat === cat; b.classList.toggle('on', o); if (b.tagName === 'BUTTON') b.setAttribute('aria-pressed', String(o));
+    });
+    [].forEach.call(page.querySelectorAll('.sbar, .legend'), function (x) { x.classList.toggle('f', !!cat); });
+    var m = page.querySelector('.unitsMeta');
+    if (m) {
+      if (m.dataset.all == null) m.dataset.all = m.innerHTML;
+      m.innerHTML = cat ? shown + ' shown - <a class="lnk" data-scat="' + cat + '">show all</a>' : m.dataset.all;
+    }
   }
 
   var toastTimer;
@@ -212,7 +254,7 @@
     ['kind', 'recipe', 'volume', 'weight', 'gen', 'notes'].forEach(function (k) { if (j.batch[k] != null && j.batch[k] !== '') b[k] = j.batch[k]; });
     b.status = 'ok'; b.seenAt = b.seenAt || Date.now();
     batches[id] = b;
-    remote[id] = j.bags || {};
+    remote[id] = j.bags || {}; lookedAt[id] = Date.now();
     if (!wasOk) renumberBatch(id);   // flushes logged offline follow on from what the tracker already has
     persist();
     return true;
@@ -259,6 +301,23 @@
     }).catch(function () { looking = false; offline(); });
     return true;
   }
+  // Bulk scanner: get a scanned label's batch ready for logging, as openCode does, without opening the bag.
+  // cb(true): known, looked up, or held unchecked with no internet; cb(false): the tracker does not have the batch.
+  function prepBatch(c, cb) {
+    var b = batches[c.batch];
+    function keep() { var x = batches[c.batch]; x.bags = Math.max(x.bags || 0, bagNo(c.bag)); x.seenAt = Date.now(); persist(); cb(true); }
+    function offline() {
+      var x = batches[c.batch] || { species: '', inoc: '', days: 0, spawn: '', bags: 0, kind: kindOf(c.batch) };
+      if (x.status !== 'ok' && x.status !== 'missing') { applyInfo(x, c.info); x.status = 'unchecked'; }
+      batches[c.batch] = x; keep();
+    }
+    if (b && b.status === 'ok') return keep();
+    if (!navigator.onLine) return offline();
+    lookup(c.batch).then(function (j) {
+      if (!takeLookup(c.batch, j)) { updateSyncUi(); return cb(false); }
+      keep(); sync();
+    }, function () { offline(); });
+  }
 
   // Check batches scanned offline (and ones the tracker did not know) once there is internet.
   function checkBatches(done) {
@@ -292,7 +351,7 @@
   function bagState(bag) {
     var r = (remote[batchOf(bag)] || {})[bag] || {}, mine = {};
     events.forEach(function (e) { mine[e.id] = 1; if (e.ref) mine[e.ref] = 1; });
-    function ro(x) { return x && !mine[x.id] ? { id: x.id, ts: x.ts, grams: x.grams, flush: x.flush, reason: x.reason, note: x.note, ro: true } : null; }
+    function ro(x) { return x && !mine[x.id] ? { id: x.id, ts: x.ts, grams: x.grams, flush: x.flush, reason: x.reason, note: x.note, device: x.device || '', ro: true } : null; }
     var rh = (r.harvests || []).map(ro).filter(Boolean);
     return {
       remoteHarvests: rh.length,
@@ -327,13 +386,13 @@
     // (under Data when they were opened from it)
     var viaData = listFrom === 'data' || cultBack === 'data';
     var from = view === 'bag' ? bagFrom : view === 'unit' ? unitFrom : '';
-    var tab = from ? (from === 'batch' ? batchTab : from === 'list' ? (viaData ? 'data' : 'home') : from) : view === 'batches' ? batchTab :
+    var tab = from ? (from === 'batch' ? batchTab : from === 'list' ? (viaData ? 'data' : 'home') : from === 'activity' ? 'home' : from) : view === 'batches' ? batchTab :
               /^(cult|sub|cultbatch)$/.test(view) && (listFrom === 'data' || view === 'cultbatch' && cultBack === 'data') ? 'data' :
-              /^(cult|sub$)/.test(view) ? 'home' : view;
+              /^(cult|sub$|activity$)/.test(view) ? 'home' : view;
     document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === tab); });
     $('nav').hidden = view === 'settings' || view === 'cultnew';   // Settings and the batch form have their own way back
     $('#setBtn').hidden = view === 'settings';
-    if (view === 'scan') startCam(); else stopCam();
+    if (view === 'scan') { renderScanUi(); startCam(); } else stopCam();
     if (view === 'home') renderHome();
     if (view === 'data') {   // stats need every tracker read: start the stale ones first, so the page shows it is refreshing
       if (!overview || Date.now() - overview.at > 10 * 60000) loadOverview();
@@ -347,6 +406,11 @@
     }
     if (view === 'sub') { renderSub(); if (!overview || Date.now() - overview.at > 5 * 60000) loadOverview(); }
     if (view === 'settings') renderSettings();
+    if (view === 'activity') {   // entries from every phone: the tracker reads, refreshed when they are old
+      renderActivity();
+      if (!overview || Date.now() - overview.at > 5 * 60000) loadOverview();
+      CULT_KINDS.forEach(function (k) { if (!cult[k] || Date.now() - cult[k].at > 5 * 60000) loadCult(k); });
+    }
     if (view === 'cult') { renderCult(); if (!cult[curKind] || Date.now() - cult[curKind].at > 5 * 60000) loadCult(curKind); }
     $('main').scrollTop = 0;
   }
@@ -386,9 +450,12 @@
     var st = bagState(bag), harvests = st.harvests, discard = st.discard, fruiting = st.fruiting, cat = bagCat(st);
     var age = daysSince(b.inoc), total = bagTotal(bag), exp = fruitDate(b), fin = cat === 'done';
     var firstH = harvests.map(function (e) { return e.ts; }).sort()[0] || null;
+    // trial features: when the next flush is due, and the bag's biological efficiency against the species average
+    var spx = b.species || (overviewBatch(id) || {}).species || '';   // a batch not on the phone yet: the tracker read knows it
+    var nf = on('nextFlush') && spx ? nextFlush(bag, spx, st) : null, be = on('beBag') && spx ? bagBe(bag, { species: spx }, st) : null;
     var h = bagFrom === 'alerts' ? backBtn('data-act="today"', 'Today') : bagFrom === 'home' ? backBtn('data-act="home"', 'Home') :
             bagFrom === 'batch' ? backBtn('data-batch="' + esc(id) + '"', id) : bagFrom === 'data' ? backBtn('data-act="batches"', 'Data') :
-            backBtn('data-act="scan"', 'Scan next bag');
+            bagFrom === 'activity' ? backBtn('data-act="activity"', 'Activity') : backBtn('data-act="scan"', 'Scan next bag');
     h += batchNotes('Batch ' + id, b.status, 'Add it from the Labels page.');
     h += '<div class="card"><div class="idrow"><p class="bigid">' + esc(bag) + '</p>' + pill(cap(SUB_NAMES[cat]), CAT_TONE[cat]) + '</div>' +
       '<div class="muted">' + esc((shortSpecies(b.species) || 'Species not known yet') + (b.bags ? ' - bag ' + bagNo(bag) + ' of ' + b.bags : '')) + '</div>' +
@@ -397,6 +464,11 @@
                 { label: harvests.length > 1 ? harvests.length + ' harvests' : 'Harvest', at: firstH, icon: 'harvest' },
                 { label: discard ? (fin ? 'Finished' : 'Discarded') : 'Done', at: discard ? discard.ts : null, icon: 'check', lost: !!discard && !fin }]) +
       dl([['Total yield', esc(kg(total)), harvests.length ? harvests.length + ' flush' + (harvests.length === 1 ? '' : 'es') : 'nothing logged yet'],
+          nf && nf.at ? ['Next flush', esc(fmtDate(nf.at)), relDays(nf.at) + ' - ' + (nf.gap.learned ? 'your bags: ' + nf.gap.days + ' days apart' : 'first guess, ' + nf.gap.days + ' days')] :
+            nf ? ['Flushes', esc(harvests.length + ' of ' + nf.flushes), 'all in - finish the bag when it is spent'] : null,
+          be ? ['BE', esc(pct(be.be)) + (be.look ? ' ' + pill(be.look[1], be.look[0]) : ''),
+                be.soFar ? 'so far: ' + harvests.length + ' of ' + be.flushes + ' flushes' :
+                be.avg ? shortSpecies(spx) + ' average ' + pct(be.avg.be) + ' (' + plural(be.avg.bags, 'bag') + ')' : 'rated once 3 finished bags have one'] : null,
           fruiting ? ['Sent to fruiting', esc(fmtDate(fruiting.ts)), b.inoc ? 'day ' + dayGap(b.inoc, fruiting.ts) : ''] :
                      ['Expected fruiting', exp ? esc(fmtDate(exp)) : '-', exp && !discard ? relDays(exp) : ''],
           ['Inoculated', esc(fmtDate(b.inoc)), age != null ? 'day ' + age : ''],
@@ -425,7 +497,7 @@
     if (harvests.length) {
       h += '<div class="card list"><div class="card-h"><h2>Harvests</h2><span class="meta">' + esc(kg(total)) + '</span></div><div class="rows">' +
         harvests.map(function (e) {
-          return row({ title: grams(e.grams), sub: 'Flush ' + e.flush + ' - ' + esc(fmtDate(e.ts)), icon: 'harvest', tone: 'green', end: e.ro ? 'in tracker' : xBtn(e.id) });
+          return row({ title: grams(e.grams), sub: 'Flush ' + e.flush + ' - ' + esc(fmtDate(e.ts)) + (on('activity') && e.device ? ' - ' + esc(e.device) : ''), icon: 'harvest', tone: 'green', end: e.ro ? 'in tracker' : xBtn(e.id) });
         }).join('') + '</div></div>';
     }
     if (fruiting && !discard && !fruiting.ro) {
@@ -439,23 +511,101 @@
     if (bagFrom === 'alerts') return backToToday();
     if (bagFrom === 'home') return show('home');
     if (bagFrom === 'data') return backToData();
+    if (bagFrom === 'activity') return show('activity');
     if (bagFrom === 'batch') return showBatch(batchOf(currentBag));
     show('scan');
   }
 
   var EVENT_LOOK = { harvest: ['harvest', 'green'], fruiting: ['sprout', 'green'], progress: ['step', 'blue'], used: ['drop', 'teal'], usedup: ['check', ''], discard: ['bin', 'red'] };
-  function eventLook(e) { return EVENT_LOOK[e.type === 'discard' && e.reason === 'Used up' ? 'usedup' : e.type] || ['step', '']; }
+  function eventLook(e) { return EVENT_LOOK[e.type === 'discard' && (e.reason === 'Used up' || /^Finished/.test(e.reason || '')) ? 'usedup' : e.type] || ['step', '']; }
+  // what an entry was: "Harvest 820 g (flush 1)", "LC: Half colonised", "Spawn: Used 400 g for LM-26-B03"
+  function entryText(e) {
+    var k = kindOf(e.bag), pre = k ? KINDS[k].short + ': ' : '';
+    return e.type === 'harvest' ? 'Harvest ' + grams(e.grams) + (e.flush ? ' (flush ' + e.flush + ')' : '') :
+           e.type === 'fruiting' ? 'Sent to fruiting' : e.type === 'progress' ? pre + e.reason :
+           e.type === 'used' ? pre + usedText(e) : pre + (e.reason === 'Used up' || /^Finished/.test(e.reason || '') ? e.reason : 'Discarded - ' + e.reason);
+  }
   function renderHome() {
     renderCultTiles();
     refreshAlerts();
-    var recent = events.filter(function (e) { return !e.voided && e.type !== 'void'; }).slice(-5).reverse();
-    $('#recent').innerHTML = recent.length ? recent.map(function (e) {
-      var k = kindOf(e.bag), pre = k ? KINDS[k].short + ': ' : '', look = eventLook(e);
-      var what = e.type === 'harvest' ? 'Harvest ' + grams(e.grams) + ' (flush ' + e.flush + ')' :
-                 e.type === 'fruiting' ? 'Sent to fruiting' : e.type === 'progress' ? pre + e.reason :
-                 e.type === 'used' ? pre + usedText(e) : pre + (e.reason === 'Used up' ? 'Used up' : 'Discarded - ' + e.reason);
-      return row({ title: e.bag, sub: esc(what), end: esc(shortDate(e.ts)), icon: look[0], tone: look[1], attr: 'data-bag="' + esc(e.bag) + '"' });
-    }).join('') : '<div class="empty"><b>Nothing logged yet</b>Print labels for a batch, then scan a bag.</div>';
+    var all = on('activity'), list = all ? activity() : events.filter(function (e) { return !e.voided && e.type !== 'void'; }).reverse();
+    $('#recentMeta').textContent = all ? 'all phones' : 'this phone';
+    $('#recent').innerHTML = list.length ? list.slice(0, all ? 6 : 5).map(function (e) { return actRow(e, false, all); }).join('') +
+      (all ? row({ button: true, attr: 'data-act="activity"', icon: 'cal', title: 'All activity', sub: 'Day by day, with the phone that logged each entry', chev: true }) : '') :
+      '<div class="empty"><b>Nothing logged yet</b>Print labels for a batch, then scan a bag.</div>';
+  }
+
+  // ---------- activity from every phone (trial feature activity) ----------
+  // Every entry known here, newest first: substrate harvests, fruiting and discards from the tracker reads (overview, batch
+  // look-ups), agar / LC / spawn logs from their reads, and this phone's own entries, sent or not. The tracker keeps one
+  // fruiting and one discard per bag. Tracker entries carry the name of the phone that sent them (Code.gs, 2026-12-05).
+  function activity() {
+    var seen = {}, out = [];
+    events.forEach(function (e) {
+      if (e.type === 'void') { seen[e.ref] = 1; return; }
+      seen[e.id] = 1;
+      if (!e.voided) out.push(e);
+    });
+    function add(bag, x, type) {
+      if (!x || !x.id || seen[x.id]) return;
+      seen[x.id] = 1;
+      out.push({ id: x.id, ts: x.ts, bag: bag, batch: batchOf(bag), type: type || x.type, grams: x.grams, flush: x.flush, reason: x.reason,
+                 note: x.note, child: x.child, ml: x.ml, device: x.device || '', ro: true });
+    }
+    Object.keys(remote).forEach(function (id) {
+      var bags = remote[id] || {};
+      Object.keys(bags).forEach(function (bag) {
+        var r = bags[bag] || {};
+        if (isCulture(id)) (r.log || []).forEach(function (x) { add(bag, x); });
+        else { (r.harvests || []).forEach(function (x) { add(bag, x, 'harvest'); }); add(bag, r.fruiting, 'fruiting'); add(bag, r.discard, 'discard'); }
+      });
+    });
+    return out.sort(function (a, b) { return a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0; });
+  }
+  // the phone that logged an entry: "this phone", "this phone, not sent yet", another phone's name, or '' (not known)
+  function whoText(e) {
+    if (!e.ro && !e.synced) return 'this phone, not sent yet';
+    return e.device && e.device === cfg.device ? 'this phone' : e.device || '';
+  }
+  function clock(ts) { var d = new Date(ts); return isNaN(d) ? '' : pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function dayName(iso) {
+    var a = daysAgo(iso), d = new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
+    return a === 0 ? 'Today' : a === 1 ? 'Yesterday' : DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '');
+  }
+  // an entry as a row: which bag / jar, what happened, when (the time on the Activity page, the date on Home), who
+  function actRow(e, timeOnly, who) {
+    var look = eventLook(e), by = who ? whoText(e) : '';
+    return row({ title: e.bag, sub: esc([entryText(e), by].filter(Boolean).join(' - ')), end: esc(timeOnly ? clock(e.ts) : shortDate(e.ts)),
+                 icon: look[0], tone: look[1], attr: 'data-bag="' + esc(e.bag) + '"' });
+  }
+  var actPhone = '';   // Activity: one phone's entries only ('' = every phone)
+  function renderActivity() {
+    var all = activity(), phones = {}, noName = 0;
+    all.forEach(function (e) { if (e.device) phones[e.device] = 1; else if (e.ro) noName++; });
+    var names = Object.keys(phones).sort();
+    if (actPhone && !phones[actPhone]) actPhone = '';
+    var list = all.filter(function (e) { return !actPhone || e.device === actPhone; }), shown = list.slice(0, 300);
+    var dayOf = shown.map(function (e) { var d = new Date(e.ts); return isNaN(d) ? '' : localIso(d); }), cnt = {}, day = null;
+    dayOf.forEach(function (d) { cnt[d] = (cnt[d] || 0) + 1; });
+    var h = backBtn('data-act="home"', 'Home') + pageHead('Activity', esc(plural(list.length, 'entry', 'entries') + (actPhone ? ' from ' + actPhone : ', every phone')),
+      '<button class="iconbtn" data-act="actRefresh" title="Check the tracker again" aria-label="Check the tracker again">' + ic('refresh') + '</button>');
+    if (names.length > 1) h += '<div class="lf"><div class="seg" role="group" aria-label="Phone">' + [['', 'All phones']].concat(names.map(function (n) { return [n, n]; })).map(function (o) {
+      return segBtn('data-act="actPhone" data-v="' + esc(o[0]) + '"', actPhone === o[0], o[1]);
+    }).join('') + '</div></div>';
+    if (noName) h += '<div class="hint" style="margin:0 2px 12px">' + plural(noName, 'entry has', 'entries have') + ' no phone name yet: it comes with the next tracker read.</div>';
+    shown.forEach(function (e, i) {
+      if (dayOf[i] !== day) {
+        if (day !== null) h += '</div></div>';
+        day = dayOf[i];
+        h += '<div class="card list"><div class="card-h"><h2>' + esc(day ? dayName(day) : 'Date not known') + '</h2><span class="meta">' + plural(cnt[day], 'entry', 'entries') + '</span></div><div class="rows">';
+      }
+      h += actRow(e, true, !actPhone);
+    });
+    if (day !== null) h += '</div></div>';
+    if (!shown.length) h += '<div class="card"><div class="empty"><b>No activity yet</b>Entries from every phone show here once the tracker has been read.</div></div>';
+    h += '<div class="hint center" style="margin-top:8px">' + esc(readText() + '. Substrate batches inoculated in the last ' + ALERT.windowDays + ' days and every agar, LC and spawn batch' +
+         (list.length > shown.length ? '; the latest ' + shown.length + ' entries' : '') + '.') + '</div>';
+    $('#v-activity').innerHTML = h;
   }
   // Substrate totals: batches from the tracker read and this phone
   function glance() {
@@ -509,6 +659,77 @@
     return out;
   }
 
+  // ---------- next flush and BE per bag (trial features nextFlush, beBag) ----------
+  // Days from one harvest to the next for a species: the median of the farm's own bags once 3 bags have a second flush,
+  // until then the first guess in Settings > Species defaults (flushGap; owner 2026-12-05 on the gap: "not sure. i dont have
+  // data yet"). Harvests under 5 days apart are taken as one flush picked twice and left out. memo: {species: result}.
+  function flushGap(species, memo) {
+    var n = shortSpecies(species).toLowerCase();
+    if (memo && memo[n]) return memo[n];
+    var gaps = [], bags = 0, out = { days: MQDefaults.rule(species).flushGap, learned: false, bags: 0 };
+    alertBatches().forEach(function (info) {
+      if (shortSpecies(info.species).toLowerCase() !== n) return;
+      bagIds(info.batch, Number(info.bags) || 0).forEach(function (bag) {
+        var ts = bagState(bag).harvests.map(function (x) { return x.ts; }).sort(), got = false;
+        for (var i = 1; i < ts.length; i++) { var d = dayGap(ts[i - 1], ts[i]); if (d >= 5) { gaps.push(d); got = true; } }
+        if (got) bags++;
+      });
+    });
+    out.bags = bags;
+    if (bags >= 3) {
+      gaps.sort(function (a, b) { return a - b; });
+      var m = gaps.length >> 1;
+      out.days = gaps.length % 2 ? gaps[m] : Math.round((gaps[m - 1] + gaps[m]) / 2);
+      out.learned = true;
+    }
+    if (memo) memo[n] = out;
+    return out;
+  }
+  // a substrate bag's next harvest while its species gives more flushes than are logged: {flush (its number), at (ms), gap,
+  // flushes}; {done: true, flushes} once all are in; null before the first harvest or once the bag is finished / discarded
+  function nextFlush(bag, species, st, memo) {
+    st = st || bagState(bag);
+    if (st.discard || !st.harvests.length) return null;
+    var fl = MQDefaults.rule(species).flushes, n = st.harvests.length;
+    if (n >= fl) return { done: true, flushes: fl };
+    var last = Math.max.apply(null, st.harvests.map(function (x) { return midnight(x.ts); })), g = flushGap(species, memo);
+    return { flush: n + 1, at: last + g.days * DAY, gap: g, flushes: fl };
+  }
+  // label weight per bag of a substrate batch (g): the tracker's, else the species default in Settings; 0 = not known
+  function labelWeight(id, species) {
+    var o = overviewBatch(id);
+    return Number(o && o.weight) || Number((batches[id] || {}).weight) || speciesWeight(species);
+  }
+  // the farm's own BE for a species, pooled over harvested bags that are finished (finished, discarded, or every flush in);
+  // skip = the bag being rated. null under 3 bags.
+  function speciesBe(species, skip) {
+    var n = shortSpecies(species).toLowerCase(), fl = MQDefaults.rule(species).flushes, share = dryShare(), g = 0, dry = 0, bags = 0;
+    alertBatches().forEach(function (info) {
+      if (shortSpecies(info.species).toLowerCase() !== n) return;
+      var w = labelWeight(info.batch, info.species); if (!w) return;
+      bagIds(info.batch, Number(info.bags) || 0).forEach(function (bag) {
+        if (bag === skip) return;
+        var st = bagState(bag), t = 0;
+        st.harvests.forEach(function (x) { t += Number(x.grams) || 0; });
+        if (!t || !(st.discard || st.harvests.length >= fl)) return;
+        g += t; dry += w * share; bags++;
+      });
+    });
+    return bags >= 3 ? { be: 100 * g / dry, bags: bags } : null;
+  }
+  // a harvested bag's BE: {be, soFar (flushes still to come), flushes, avg (the species'), look: [tone, word]}; null with no weight
+  function bagBe(bag, b, st) {
+    var total = 0, fl = MQDefaults.rule(b.species).flushes, w = labelWeight(batchOf(bag), b.species);
+    st.harvests.forEach(function (x) { total += Number(x.grams) || 0; });
+    if (!total || !w) return null;
+    var out = { be: 100 * total / (w * dryShare()), soFar: !st.discard && st.harvests.length < fl, flushes: fl, avg: null, look: null };
+    if (!out.soFar) {
+      out.avg = speciesBe(b.species, bag);
+      if (out.avg) { var r = out.be / out.avg.be; out.look = r >= 1.15 ? ['green', 'Above average'] : r <= 0.85 ? ['amber', 'Below average'] : ['', 'About average']; }
+    }
+    return out;
+  }
+
   // ---------- alerts: bags left on the shelf ----------
   var DAY = 86400000;
   function midnight(t) { var d = /^\d{4}-\d{2}-\d{2}$/.test(t) ? new Date(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10)) : new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
@@ -535,7 +756,7 @@
   //   left - sent to fruiting (or harvested) and still there after the flush window + ALERT.flushGap
   //   rest - more than half of its batch is discarded and the species' left-over gap has passed since
   function computeAlerts() {
-    var out = [];
+    var out = [], memo = {};
     alertBatches().forEach(function (info) {
       if (!(info.bags > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(info.inoc || '')) return;
       if (daysAgo(info.inoc) > ALERT.windowDays) return;
@@ -558,6 +779,11 @@
           var exp = midnight(info.inoc) + days * DAY;
           c.push({ kind: 'wait', due: exp + ALERT.fruitGap * DAY, why: 'Not sent to fruiting, ' + daysAgo(exp) + ' days past the expected date' });
         }
+        // trial feature nextFlush: a bag with a flush still to come is not left on the shelf until that flush is late too
+        var nf = s.harvests.length && on('nextFlush') ? nextFlush(bag, info.species, s, memo) : null;
+        if (nf && nf.at) c.forEach(function (x) {
+          if (x.kind === 'left' && nf.at + ALERT.flushGap * DAY > x.due) { x.due = nf.at + ALERT.flushGap * DAY; x.why = 'Flush ' + nf.flush + ' was due ' + shortDate(nf.at) + ', not harvested yet'; }
+        });
         if (mostGoneAt != null) c.push({ kind: 'rest', due: mostGoneAt + rule.leftGap * DAY, why: 'Most of its batch was discarded ' + daysAgo(mostGoneAt) + ' days ago' });
         c.sort(function (a, b) { return a.due - b.due; });
         if (!c.length || midnight(Date.now()) < c[0].due) return;
@@ -620,6 +846,19 @@
         else add(week, 'fruitSoon', bag, info, 'Fruiting date ' + weekday(exp), exp);
       });
     });
+    if (on('nextFlush')) {   // trial feature: the next flush of bags that fruit again (Lion's Mane), on its estimated date
+      var memo = {};
+      alertBatches().forEach(function (info) {
+        if (!recent(info) || MQDefaults.rule(info.species).flushes < 2) return;
+        bagIds(info.batch, info.bags).forEach(function (bag) {
+          if (late[bag]) return;
+          var nf = nextFlush(bag, info.species, null, memo); if (!nf || !nf.at) return;
+          var d = Math.round((nf.at - now) / DAY), guess = nf.gap.learned ? '' : ' (first guess)';
+          if (d <= 0) add(today, 'flush', bag, info, 'Flush ' + nf.flush + ' due ' + relDays(nf.at) + guess, nf.at);
+          else if (d <= 7) add(week, 'flushSoon', bag, info, 'Flush ' + nf.flush + ' due ' + weekday(nf.at) + guess, nf.at);
+        });
+      });
+    }
     cultBatches('SP').forEach(function (info) {
       if (!recent(info) || (batches[info.batch] && batches[info.batch].status === 'missing')) return;
       var days = Number(info.days) || MQDefaults.rule(info.species).spawnDays;
@@ -643,12 +882,13 @@
     sprest: ['Finish spawn leftovers', 'Most of the batch is used'],
     fruit: ['Send to fruiting', 'Fruiting date reached'], spCheck: ['Check spawn', 'Due fully colonised'],
     spUse: ['Spawn ready to use', 'Fully colonised'],
-    fruitSoon: ['Fruiting this week', 'Substrate bags'], spSoon: ['Spawn due ready', 'Grain bags']
+    fruitSoon: ['Fruiting this week', 'Substrate bags'], spSoon: ['Spawn due ready', 'Grain bags'],
+    flush: ['Next flush due', 'Estimated from the last harvest'], flushSoon: ['Next flush this week', 'Bags that fruit again']
   };
   // the three parts of the board: [key, colour, icon, title, groups in order, text when empty]
   var BOARD = [['behind', 'red', 'alert', 'Behind', ['wait', 'left', 'rest', 'spwait', 'spuse', 'spleft', 'sprest'], 'Nothing is behind'],
-               ['today', 'amber', 'sun', 'Today', ['fruit', 'spCheck', 'spUse'], 'Nothing due today'],
-               ['week', 'blue', 'cal', 'This week', ['fruitSoon', 'spSoon'], 'Nothing due in the next 7 days']];
+               ['today', 'amber', 'sun', 'Today', ['fruit', 'flush', 'spCheck', 'spUse'], 'Nothing due today'],
+               ['week', 'blue', 'cal', 'This week', ['fruitSoon', 'flushSoon', 'spSoon'], 'Nothing due in the next 7 days']];
   function boardHtml(bd, foot) {
     return BOARD.map(function (s) {
       var list = bd[s[0]], n = {};
@@ -687,6 +927,9 @@
       ALERT.flushGap + ' days after its flush window (14 days unless changed in Settings); or left over when most of its batch is discarded and the species gap has passed. ' +
       'A spawn bag ' + ALERT.spawnGap + ' days past its expected ready date and not fully colonised; ready for ' + ALERT.spawnUseGap + ' days and not used; part used ' +
       ALERT.spawnLeftGap + ' days ago and not finished; or left over when most of its batch is used up or discarded.</p>' +
+      (on('nextFlush') ? '<p><b>Next flush</b> (trial): for a species that fruits again (Settings > Species defaults, flushes per bag: Lion\'s Mane 2) the next flush is due ' +
+        'the last harvest + the days between flushes: the farm\'s own median once 3 bags have had a second flush, until then the first guess in Settings (14 days). ' +
+        'The bag shows under Today from that date and under This week before it, and is not counted as left on the shelf until that flush is ' + ALERT.flushGap + ' days late.</p>' : '') +
       '<p><b>Today</b>: substrate bags at their fruiting date, spawn bags at their expected ready date and not logged fully colonised yet, and spawn ready to use.</p>' +
       '<p><b>This week</b>: the same dates in the next 7 days.</p>' +
       '<p>Open a bag and log what happened (sent to fruiting, a harvest, a stage, a use, finished or discarded) to clear it. Batches inoculated more than ' +
@@ -718,6 +961,7 @@
         if (onView('home')) renderHome(); else refreshAlerts();
         if (onView('data')) renderData();
         if (onView('sub')) renderSub();
+        if (onView('activity')) renderActivity();
         if (loud) toast('Tracker read');
       })
       .catch(function () { overviewBusy = false; if (onView('data')) renderData(); if (loud) toast('Could not reach the tracker'); });
@@ -743,7 +987,39 @@
     if (!takeSubstrateBatch(id)) return toast(id + ' is not on this phone or in the tracker read');
     showBatch(id);
   }
-  var batchBack = '', batchTab = 'data';
+  // ---------- whole-batch actions (trial feature batchActs) ----------
+  // The owner moves a whole batch to fruiting on one day (2026-12-05: "For now, whole batch on a single day"), and a batch
+  // ends with its last bags finished or discarded together. Each bag still gets its own entry; the entries of one action
+  // share a tag (e.bulk, kept on the phone only) so the whole action can be undone for 12 hours.
+  function batchActs(id, s, open) {
+    if (!on('batchActs')) return '';
+    var grow = s.n.grow || 0, undo = lastBulk(id), h = '';
+    if (grow) h += actFold('sprout', 'green', 'Send all to fruiting', plural(grow, 'incubating bag') + ', logged today',
+      '<button class="btn" data-act="batchFruit">' + ic('sprout') + 'Sent to fruiting - ' + plural(grow, 'bag') + '</button>' +
+      '<div class="hint" style="margin-top:8px">Each bag gets its own entry, as if it was scanned. Undo shows here afterwards.</div>');
+    if (open) h += actFold('bin', 'red', 'Finish or discard the rest', plural(open, 'bag') + ' not finished or discarded yet',
+      chips('bdisc', REASONS, 'danger') + '<input type="text" id="batchNote" placeholder="Note (optional)">' +
+      '<button class="btn red" data-act="batchDiscard" data-need="bdisc" disabled>' + ic('bin') + 'Save for ' + plural(open, 'bag') + '</button>');
+    if (undo) h += row({ button: true, attr: 'data-act="bulkUndo" data-id="' + esc(undo.id) + '" data-ub="' + esc(id) + '"', icon: 'refresh',
+      title: 'Undo: ' + undo.what, sub: esc(plural(undo.n, 'bag') + ', ' + agoText(undo.at)) });
+    return h ? '<div class="card list">' + h + '</div>' : '';
+  }
+  // the latest whole-batch / bulk action on a batch from this phone in the last 12 hours: {id, n, at, what}, or null
+  function lastBulk(id) {
+    var g = {}, best = null;
+    events.forEach(function (e) {
+      if (!e.bulk || e.batch !== id || e.voided || e.type === 'void') return;
+      var x = g[e.bulk] || (g[e.bulk] = { id: e.bulk, n: 0, at: 0, e: e });
+      x.n++; x.at = Math.max(x.at, Date.parse(e.ts) || 0);
+    });
+    Object.keys(g).forEach(function (k) { if (!best || g[k].at > best.at) best = g[k]; });
+    return best && Date.now() - best.at < 12 * 3600000 ? { id: best.id, n: best.n, at: best.at, what: bulkWhat(best.e) } : null;
+  }
+  function bulkWhat(e) {
+    return !e ? '' : e.type === 'fruiting' ? 'sent to fruiting' : e.type === 'harvest' ? 'harvests' : e.type === 'progress' ? e.reason :
+           e.reason === 'Used up' || /^Finished/.test(e.reason || '') ? 'finished' : 'discarded - ' + e.reason;
+  }
+  var batchBack = '', batchTab = 'data', currentSubBatch = null;
   function showBatch(id) {
     var b = batches[id]; if (!b) return;
     if (!onView('batches') && !onView('bag')) {   // back to where the batch was opened from (Substrate, a lineage link, or Data)
@@ -751,32 +1027,38 @@
                   onView('cultbatch') && currentCultBatch ? backBtn('data-cbatch="' + esc(currentCultBatch) + '"', currentCultBatch) :
                   onView('unit') && currentBag ? backBtn('data-unit="' + esc(currentBag) + '"', currentBag) : backBtn('data-act="batches"', 'Data');
       batchTab = onView('data') || onView('home') || onView('sub') && listFrom === 'data' ? 'data' : 'home';
+      if (!(stageCat.fresh && stageCat.id === id)) stageCat = { id: '', cat: '' };   // opened afresh: every bag, unless its bar was tapped
     }
-    var s = batchSum(id), rows = '', age = daysSince(b.inoc), exp = fruitDate(b);
+    stageCat.fresh = false; currentSubBatch = id;
+    var s = batchSum(id), rows = '', age = daysSince(b.inoc), exp = fruitDate(b), open = 0;
+    var w = on('beBag') ? labelWeight(id, b.species) : 0, share = dryShare();   // BE per bag (trial feature)
     bagsOf(id).forEach(function (bag) {
-      var st = bagState(bag), c = bagCat(st), f = st.harvests.length, parts = [];
-      if (f) parts.push(kg(bagTotal(bag)) + ' from ' + f + ' flush' + (f === 1 ? '' : 'es'));
+      var st = bagState(bag), c = bagCat(st), f = st.harvests.length, parts = [], tot = f ? bagTotal(bag) : 0;
+      if (f) parts.push(kg(tot) + ' from ' + f + ' flush' + (f === 1 ? '' : 'es') + (w ? ', BE ' + pct(100 * tot / (w * share)) : ''));
       if (c === 'lost') parts.push(st.discard.reason);
       else if (c === 'done') parts.push('finished ' + shortDate(st.discard.ts));
       else if (st.fruiting && !f) parts.push('fruiting since ' + shortDate(st.fruiting.ts));
       else if (!f) parts.push('incubating');
-      rows += row({ title: 'Bag ' + pad(bagNo(bag)), sub: esc(cap(parts.join(' - '))), end: pill(cap(SUB_NAMES[c]), CAT_TONE[c]), attr: 'data-bag="' + esc(bag) + '"', chev: true });
+      if (!st.discard) open++;
+      rows += row({ title: 'Bag ' + pad(bagNo(bag)), sub: esc(cap(parts.join(' - '))), end: pill(cap(SUB_NAMES[c]), CAT_TONE[c]), attr: 'data-bag="' + esc(bag) + '" data-cat="' + c + '"', chev: true });
     });
     var mine = events.filter(function (e) { return e.batch === id && !e.voided && e.type !== 'void'; }).length;
     $('#v-batches').innerHTML = batchBack + batchNotes('Batch ' + id, b.status, 'Add it from the Labels page.') +
       '<div class="card"><div class="idrow"><p class="bigid">' + esc(id) + '</p>' + statusPill(b.status) + '</div>' +
       '<div class="muted">' + esc((shortSpecies(b.species) || 'Species not known yet') + ' - ' + (b.bags || 0) + ' bags') + '</div>' +
-      stageBar(s.n, SUB_NAMES) +
+      stageBar(s.n, SUB_NAMES, true) +
       '<div class="stats"><div><b>' + esc(kg(s.grams)) + '</b><span>Yield</span></div><div><b>' + s.harvested + '</b><span>Bags harvested</span></div>' +
       '<div><b>' + (s.harvested ? esc(grams1(s.grams / s.harvested)) : '-') + '</b><span>Avg per bag</span></div></div>' +
       dl([['Inoculated', esc(fmtDate(b.inoc)), age != null ? 'day ' + age : ''], ['Expected fruiting', exp ? esc(fmtDate(exp)) : '-', exp ? relDays(exp) : ''],
           ['Spawn', b.spawn ? linkIds(b.spawn) : '-', '', true]]) + '</div>' +
-      '<div class="card list"><div class="card-h"><h2>Bags</h2><span class="meta">' + (b.bags || 0) + '</span></div><div class="rows">' + rows + '</div></div>' +
+      batchActs(id, s, open) +
+      '<div class="card list"><div class="card-h"><h2>Bags</h2><span class="meta unitsMeta">' + (b.bags || 0) + '</span></div><div class="rows">' + rows + '</div></div>' +
       '<button class="btn redline small" data-act="delBatch" data-id="' + esc(id) + '">' + ic('bin') + 'Delete batch from this phone</button>' +
       '<div class="hint center" style="margin-top:8px">' + mine + ' entr' + (mine === 1 ? 'y' : 'ies') + ' on this phone. The tracker copy is not touched.</div>';
+    applyStageFilter($('#v-batches'));
     show('batches');
     if (b.status === 'ok' && !remote[id] && navigator.onLine) {   // fetch other phones' and removed entries once
-      lookup(id).then(function (j) { if (takeLookup(id, j) && $('#v-batches').classList.contains('on')) showBatch(id); }).catch(function () {});
+      lookup(id).then(function (j) { if (takeLookup(id, j) && $('#v-batches').classList.contains('on') && !editing('batches')) showBatch(id); }).catch(function () {});
     }
   }
 
@@ -866,7 +1148,7 @@
   function yieldTally(name) {
     return { name: name, batches: 0, bags: 0, harvested: 0, grams: 0, f2: 0, flush: [0, 0, 0], lost: {}, lostN: 0, contamN: 0, beG: 0, beDry: 0, w: {} };
   }
-  function lossTally(key, ref) { return { key: key, ref: ref || '', batches: 0, bags: 0, lost: {}, lostN: 0, contamN: 0, species: {}, spawn: {} }; }
+  function lossTally(key, ref) { return { key: key, ref: ref || '', batches: 0, bags: 0, lost: {}, lostN: 0, contamN: 0, species: {}, spawn: {}, grams: 0, harvested: 0, beG: 0, beDry: 0 }; }
 
   // every figure on the Data page, for the period picked
   function statsData() {
@@ -905,7 +1187,7 @@
       // contamination by the spawn it was made with, and by the LC that spawn goes back to
       var sk = spawnKey(info.spawn), lk = lcOf(sk.ref);
       var G = D.spawn[sk.key] || (D.spawn[sk.key] = lossTally(sk.key, sk.ref)), L = D.lc[lk] || (D.lc[lk] = lossTally(lk, lk));
-      [G, L].forEach(function (T) { T.batches++; T.bags += n; T.species[sp] = 1; addLoss(T, B); });
+      [G, L].forEach(function (T) { T.batches++; T.bags += n; T.species[sp] = 1; addLoss(T, B); T.grams += B.grams; T.harvested += B.harvested; T.beG += B.beG; T.beDry += B.beDry; });
       if (sk.ref) L.spawn[sk.ref] = 1;
     });
     // each stage: plates, jars and bags started in the period, then the substrate bags above
@@ -1090,6 +1372,8 @@
       rateTag(rateLook(100)) + '<span>above</span><div class="hint">The rates count discards for contamination only. Stalled and other losses are in the bar at the top; ' +
       'finished bags and used-up jars are not losses.</div></div></div>';
 
+    if (on('lines')) h += linesCard(D);   // trial feature: culture-line totals
+
     // every batch with a harvest, newest first
     var withH = D.list.filter(function (b) { return b.grams; }).sort(byInocDesc);
     if (withH.length) h += '<div class="card list"><div class="card-h"><h2>Yield by batch</h2><span class="meta">' + withH.length + '</span></div><div class="rows">' +
@@ -1121,6 +1405,25 @@
     [].forEach.call(el.querySelectorAll('.tall span'), function (s) { if (s.offsetWidth + 12 > s.parentNode.clientWidth) s.hidden = true; });
   }
 
+  // Data > Culture lines (trial feature lines): what each LC went on to produce through its spawn, in the substrate batches of
+  // the period picked - traced back the same way as the contamination rows. Tap a line for its LC page and its line totals.
+  function linesCard(D) {
+    var lines = Object.keys(D.lc).filter(Boolean).map(function (k) { return D.lc[k]; }).sort(function (a, b) { return b.grams - a.grams || b.bags - a.bags; });
+    if (!lines.length) return '';
+    var top = 0;
+    lines.forEach(function (L) { top = Math.max(top, L.grams); });
+    return '<div class="card list"><div class="card-h"><h2>Culture lines</h2><span class="meta">by LC</span></div>' +
+      '<div class="pad muted">What each liquid culture went on to produce through its spawn, in the substrate batches of this period.</div><div class="rows">' +
+      lines.map(function (L) {
+        var ns = Object.keys(L.spawn).length, be = L.beDry ? 100 * L.beG / L.beDry : null;
+        return mrow(esc(L.key), esc(L.grams ? kg(L.grams) : '-'), barHtml([[L.grams, 'fl1', L.key + ': ' + kg(L.grams)]], top, L.key + ': ' + kg(L.grams)),
+          esc([Object.keys(L.species).join(', '), plural(ns, 'spawn batch', 'spawn batches') + ' into ' + plural(L.bags, 'bag'),
+               L.harvested ? grams1(L.grams / L.harvested) + ' per harvested bag' : 'no harvest yet', be != null ? 'BE ' + pct(be) : '',
+               L.bags ? 'contamination ' + pct(100 * L.contamN / L.bags) : ''].filter(Boolean).join(', ')),
+          'data-cbatch="' + esc(L.key) + '"');
+      }).join('') + '</div></div>';
+  }
+
   // ---------- species defaults (used by the Labels page; defaults.js) ----------
   function opts(list, cur, names) {
     return list.map(function (v, i) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(names ? names[i] : v) + '</option>'; }).join('');
@@ -1134,6 +1437,8 @@
         '<label>Substrate weight (g)<input type="number" min="0" step="50" data-k="weight" value="' + sp.weight + '"></label>' +
         '<label>Flush window (days)<input type="number" min="1" data-k="flush" value="' + (sp.flush || 14) + '"></label>' +
         '<label>Alert gap, batch mostly discarded (days)<input type="number" min="1" data-k="leftGap" value="' + (sp.leftGap || 10) + '"></label>' +
+        '<label>Flushes per bag<input type="number" min="1" max="6" data-k="flushes" value="' + (sp.flushes || 1) + '"></label>' +
+        '<label>Days between flushes, first guess<input type="number" min="1" data-k="flushGap" value="' + (sp.flushGap || 14) + '"></label>' +
         '<label>Pellets<select data-k="pellets">' + opts(MQDefaults.PELLETS, sp.pellets) + '</select></label>' +
         '<label>Nutrition<select data-k="nutrition">' + opts(MQDefaults.NUTRITION, sp.nutrition, ['Wheat Bran', 'Soy Hull', 'None']) + '</select></label>' +
         '<label>2% gypsum<select data-k="gypsum">' + opts(['yes', 'no'], sp.gypsum, ['Yes', 'No']) + '</select></label></div>';
@@ -1148,7 +1453,7 @@
       var sp = d.species[+g.dataset.sp];
       g.querySelectorAll('[data-k]').forEach(function (f) {
         var k = f.dataset.k;
-        sp[k] = (k === 'days' || k === 'weight' || k === 'flush' || k === 'leftGap' || k === 'spawnDays') ? Math.max(0, Math.round(Number(f.value) || 0)) : f.value;
+        sp[k] = /^(days|weight|flush|leftGap|spawnDays|flushes|flushGap)$/.test(k) ? Math.max(0, Math.round(Number(f.value) || 0)) : f.value;
       });
     });
     document.querySelectorAll('#spDefaults [data-pct] [data-k]').forEach(function (f) {
@@ -1163,7 +1468,14 @@
     MQDefaults.reset(); renderDefaults(); toast('Defaults reset');
   });
 
+  // Settings > Trial features: one switch per feature (FEATURES), on unless switched off on this phone
+  function renderTrials() {
+    $('#trials').innerHTML = FEATURES.map(function (f) {
+      return '<label class="check trial"><input type="checkbox" data-trial="' + f[0] + '"' + (on(f[0]) ? ' checked' : '') + '><span><b>' + esc(f[1]) + '</b><small>' + esc(f[2]) + '</small></span></label>';
+    }).join('');
+  }
   function renderSettings() {
+    renderTrials();
     renderDefaults();
     $('#device').value = cfg.device || '';
     $('#removeHours').value = String(cfg.removeHours);
@@ -1240,7 +1552,8 @@
   function rerenderCult(k) {
     if (onView('cult') && curKind === k) renderCult();
     else if (onView('cultbatch') && currentCultBatch && !editing('cultbatch')) showCultBatch(currentCultBatch);   // lineage may name the other kind
-    else if (onView('home')) renderCultTiles();
+    else if (onView('home')) renderHome();   // its activity list has the cultures' entries too
+    else if (onView('activity')) renderActivity();
     else if (onView('data')) renderData();   // stats: culture stages and the LC each spawn came from
     refreshAlerts();   // Today lists spawn bags and LC jars
   }
@@ -1277,7 +1590,7 @@
     var r = (remote[batchOf(unit)] || {})[unit] || {}, mine = {};
     events.forEach(function (e) { mine[e.id] = 1; if (e.ref) mine[e.ref] = 1; });
     var out = (r.log || []).filter(function (x) { return !mine[x.id]; }).map(function (x) {
-      return { id: x.id, ts: x.ts, type: x.type, reason: x.reason, note: x.note, child: x.child, ml: x.ml, grams: x.grams, ro: true };
+      return { id: x.id, ts: x.ts, type: x.type, reason: x.reason, note: x.note, child: x.child, ml: x.ml, grams: x.grams, device: x.device || '', ro: true };
     });
     events.forEach(function (e) { if (e.bag === unit && !e.voided && /^(progress|used|discard)$/.test(e.type)) out.push(e); });
     return out.sort(function (a, b) { return a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0; });
@@ -1408,6 +1721,66 @@
     h += kids.length ? '<div class="r sub">Made from this ' + what + '</div>' + kids.map(childItem).join('') : noneRow('Nothing made from this ' + what + ' yet');
     return h + '</div></div>';
   }
+  // ---------- culture-line totals (trial feature lines) ----------
+  // What a culture batch went on to produce: later culture batches whose lineage runs back to it, and substrate batches whose
+  // spawn does. Every tracker read (substrate: inoculated in the last 180 days), not the Data period.
+  function fromLine(id, spawnText) {
+    var r = refIn(spawnText);
+    if (!r) return false;
+    if (batchOf(r) === id) return true;
+    return ancestors(batchOf(r)).some(function (a) { return !!a.ref && batchOf(a.ref) === id; });
+  }
+  function lineOf(id) {
+    var out = { stages: [], sub: lossTally('SUB') }, S = out.sub, dry = dryShare();
+    CULT_KINDS.forEach(function (k) {
+      var s = lossTally(k);
+      cultBatches(k).forEach(function (b) {
+        if (b.batch === id || (batches[b.batch] && batches[b.batch].status === 'missing') || !fromLine(id, b.spawn)) return;
+        s.batches++;
+        unitIds(b.batch, Number(b.bags) || 0).forEach(function (u) {
+          var st = unitStatus(u), key = st.gone ? lossOf(st.gone.reason) : '';
+          s.bags++;
+          if (key) { s.lostN++; if (isContam(key)) s.contamN++; }
+        });
+      });
+      if (s.batches) out.stages.push(s);
+    });
+    alertBatches().forEach(function (info) {
+      var n = Number(info.bags) || 0;
+      if (!n || !fromLine(id, info.spawn)) return;
+      var w = labelWeight(info.batch, info.species), g = 0, h = 0;
+      S.batches++; S.bags += n; S.species[shortSpecies(info.species) || 'Species not known'] = 1;
+      bagIds(info.batch, n).forEach(function (bag) {
+        var st = bagState(bag), t = 0, key = st.discard ? lossOf(st.discard.reason) : '';
+        st.harvests.forEach(function (x) { t += Number(x.grams) || 0; });
+        if (t) { h++; g += t; }
+        if (key) { S.lostN++; if (isContam(key)) S.contamN++; }
+      });
+      S.grams += g; S.harvested += h;
+      if (w && h) { S.beG += g; S.beDry += w * dry * h; }
+    });
+    return out;
+  }
+  // card on a culture batch page: everything grown from it, stage by stage, and what its substrate yielded
+  function lineHtml(id) {
+    if (!on('lines')) return '';
+    var L = lineOf(id), S = L.sub, NAMES = { AG: ['Agar', 'plate', 'plate'], LC: ['LC', 'jar', 'flask'], SP: ['Spawn', 'bag', 'grain'] };
+    if (!L.stages.length && !S.batches) return '';   // nothing made from it yet: the lineage card says so
+    function end(T) { return '<b>' + esc(pct(T.bags ? 100 * T.contamN / T.bags : null)) + '</b>contam.'; }
+    var h = '<div class="card list"><div class="card-h"><h2>Line totals</h2><span class="meta">everything grown from it</span></div>';
+    if (S.batches) h += '<div class="pad"><div class="stats" style="margin-top:0"><div><b>' + esc(kg(S.grams)) + '</b><span>Harvested</span></div>' +
+      '<div><b>' + (S.harvested ? esc(grams1(S.grams / S.harvested)) : '-') + '</b><span>Per bag</span></div>' +
+      '<div><b>' + esc(pct(S.beDry ? 100 * S.beG / S.beDry : null)) + '</b><span>BE</span></div></div></div>';
+    h += '<div class="rows">' + L.stages.map(function (s) {
+      var N = NAMES[s.key];
+      return row({ icon: N[2], tone: 'blue', title: N[0] + ': ' + plural(s.batches, 'batch', 'batches') + ', ' + plural(s.bags, N[1]),
+                   sub: esc(s.contamN + ' contaminated' + (s.lostN > s.contamN ? ', ' + (s.lostN - s.contamN) + ' lost otherwise' : '')), end: end(s) });
+    }).join('') + (S.batches ? row({ icon: 'block', tone: 'green', title: 'Substrate: ' + plural(S.batches, 'batch', 'batches') + ', ' + plural(S.bags, 'bag'),
+      sub: esc([Object.keys(S.species).join(', '), S.harvested + ' harvested', S.contamN + ' contaminated'].join(' - ')), end: end(S) }) : '') + '</div>' +
+      '<div class="pad hint" style="padding-top:10px">Substrate: batches inoculated in the last ' + ALERT.windowDays + ' days. Harvest, BE and contamination worked out as on the Data page.</div></div>';
+    return h;
+  }
+
   // open a culture batch or unit from a link: known here -> open; else ask the tracker
   function openRef(ref) {
     var id = batchOf(ref);
@@ -1453,14 +1826,19 @@
 
   function renderCult() {
     var k = curKind, K = KINDS[k], list = cultBatches(k), word = K.word, tot = { active: 0, ready: 0 };
-    var cards = list.map(function (b) {
-      var n = {}, latest = null;
+    var items = list.map(function (b) {
+      var n = {}, latest = null, act = 0;
       unitIds(b.batch, b.bags).forEach(function (u) {
         var st = unitStatus(u), c = unitCat(st);
         n[c] = (n[c] || 0) + 1;
-        if (!st.done) { tot.active++; if (st.ready) tot.ready++; }
+        if (!st.done) { tot.active++; act++; if (st.ready) tot.ready++; }
         if (st.last && (!latest || st.last.ts > latest.ts)) latest = st.last;
       });
+      return { b: b, n: n, latest: latest, sp: shortSpecies(b.species), active: !(b.bags > 0) || act > 0 };
+    });
+    var shown = filtered(k, items);
+    var cards = shown.map(function (x) {
+      var b = x.b, n = x.n, latest = x.latest;
       var age = daysSince(b.inoc), st0 = batches[b.batch] && batches[b.batch].status;
       // agar / LC: the medium / recipe is the header line; spawn: the LC recipe it grew from is, and the grain goes below
       var what = k !== 'SP' ? (b.recipe ? '' : (k === 'AG' ? 'Medium' : 'Recipe') + ' not set') : (b.recipe || 'Grain not set') + (b.weight ? ' - ' + b.weight + ' g per bag' : '');
@@ -1469,7 +1847,7 @@
         '<span class="meta">' + esc(shortSpecies(b.species)) + '</span></div>' + headHtml(b.batch) +
         (what ? '<div class="muted">' + esc(what) + '</div>' : '') +
         '<div class="muted">' + esc(K.started + ' ' + fmtDate(b.inoc) + (age != null ? ' (day ' + age + ')' : '') + (b.spawn ? ' - from ' + b.spawn : '') + (b.gen ? ' ' + b.gen : '')) + '</div>' +
-        stageBar(n, CULT_NAMES) +
+        stageBar(n, CULT_NAMES, true) +
         (latest ? '<div class="hint" style="margin-top:8px">Last update ' + esc(fmtDate(latest.ts)) + ': ' + esc(lastText(latest)) + '</div>' : '') + '</div>';
     }).join('');
     var h = (listFrom === 'data' ? backBtn('data-act="batches"', 'Data') : backBtn('data-act="home"', 'Home')) +
@@ -1480,9 +1858,40 @@
       AG: 'Add the plates you have now as well as new ones: medium, start date and where they came from (spores, a clone or another plate). Each batch gets printed plate labels.',
       LC: 'Add each liquid culture you have now with its recipe, start date and how far it has grown. New ones get printed jar labels.',
       SP: 'Add the grain bags you have now as well as new ones, with the LC jar or plate they came from. Each batch gets printed bag labels.' }[k] + '</div></div>';
-    h += cards + '<button class="btn line small" data-act="cultRefresh">' + ic('refresh') + 'Check tracker again</button>' +
+    h += filterRow(k, items, shown.length, 'batch', 'batches') + (list.length && !shown.length ? noMatch(k) : '') + cards + '<button class="btn line small" data-act="cultRefresh">' + ic('refresh') + 'Check tracker again</button>' +
          '<div class="hint center" style="margin-top:8px">' + (cult[k] ? 'Tracker read ' + esc(agoText(cult[k].at)) + '.' : 'Tracker not read yet.') + '</div>';
     $('#v-cult').innerHTML = h;
+  }
+
+  // ---------- list filters (trial feature filters) ----------
+  // Substrate and culture lists: one species, and active (a bag / jar / plate not finished) or finished batches.
+  // Kept per list on this phone (cfg.flt); a species no longer in the list is ignored. items: [{sp, active}]
+  function listFilter(key, items) {
+    var F = cfg.flt[key] || {}, sp = F.sp || '';
+    if (sp && !items.some(function (x) { return x.sp === sp; })) sp = '';
+    return { sp: sp, st: F.st === 'active' || F.st === 'done' ? F.st : '' };
+  }
+  function filtered(key, items) {
+    if (!on('filters')) return items;
+    var F = listFilter(key, items);
+    return items.filter(function (x) { return (!F.sp || x.sp === F.sp) && (!F.st || (F.st === 'active') === x.active); });
+  }
+  function filterRow(key, items, shownN, one, many) {
+    if (!on('filters') || items.length < 2) return '';
+    var F = listFilter(key, items), names = {};
+    items.forEach(function (x) { if (x.sp) names[x.sp] = 1; });
+    var sps = Object.keys(names).sort();
+    function seg(k, opts, label) {
+      return '<div class="seg" role="group" aria-label="' + label + '">' + opts.map(function (o) {
+        return segBtn('data-act="flt" data-list="' + key + '" data-k="' + k + '" data-v="' + esc(o[0]) + '"', F[k] === o[0], o[1]);
+      }).join('') + '</div>';
+    }
+    return '<div class="lf">' + (sps.length > 1 ? seg('sp', [['', 'All']].concat(sps.map(function (n) { return [n, n]; })), 'Species') : '') +
+      seg('st', [['', 'All'], ['active', 'Active'], ['done', 'Finished']], 'Active or finished') +
+      (F.sp || F.st ? '<span class="hint">' + shownN + ' of ' + plural(items.length, one, many) + '</span>' : '') + '</div>';
+  }
+  function noMatch(key) {
+    return '<div class="card"><div class="empty"><b>No batches match</b><button class="btn line small" data-act="fltClear" data-list="' + key + '">Show every batch</button></div></div>';
   }
 
   // ---------- Substrate: every substrate batch (tracker read + this phone), newest first ----------
@@ -1490,15 +1899,20 @@
   function renderSub() {
     var list = alertBatches().slice().sort(function (a, b) { return (a.inoc || '') < (b.inoc || '') ? 1 : (a.inoc || '') > (b.inoc || '') ? -1 : 0; });
     var g = glance(), grow = 0;
-    var cards = list.map(function (b) {
-      var s = batchSum(b.batch, b.bags || 0), age = daysSince(b.inoc), exp = fruitDate(b), ph = batches[b.batch];
+    var items = list.map(function (b) {
+      var s = batchSum(b.batch, b.bags || 0);
       grow += s.n.grow || 0;
+      return { b: b, s: s, sp: shortSpecies(b.species), active: !(b.bags > 0) || !!(s.n.grow || s.n.fruit) };
+    });
+    var shown = filtered('sub', items);
+    var cards = shown.map(function (x) {
+      var b = x.b, s = x.s, age = daysSince(b.inoc), exp = fruitDate(b), ph = batches[b.batch];
       var next = s.n.grow && exp ? (exp > midnight(Date.now()) ? 'Fruiting from ' : 'Fruiting date was ') + fmtDate(exp) + ' (' + relDays(exp) + ')' : '';
       return '<div class="card tap" data-sbatch="' + esc(b.batch) + '"><div class="card-h"><h2>' + esc(b.batch) + (ph ? statusTag(ph) : '') + '</h2>' +
         '<span class="meta">' + esc(kg(s.grams)) + '</span></div>' +
         '<div class="muted">' + esc([shortSpecies(b.species), b.inoc ? 'inoculated ' + fmtDate(b.inoc) + (age != null ? ' (day ' + age + ')' : '') : '', (b.bags || 0) + ' bags'].filter(Boolean).join(' - ')) + '</div>' +
         (b.spawn ? '<div class="muted">Spawn: ' + linkIds(b.spawn) + '</div>' : '') +
-        stageBar(s.n, SUB_NAMES) + (next ? '<div class="hint" style="margin-top:8px">' + esc(next) + '</div>' : '') + '</div>';
+        stageBar(s.n, SUB_NAMES, true) + (next ? '<div class="hint" style="margin-top:8px">' + esc(next) + '</div>' : '') + '</div>';
     }).join('');
     var h = (listFrom === 'data' ? backBtn('data-act="batches"', 'Data') : backBtn('data-act="home"', 'Home')) +
       pageHead('Substrate', esc(list.length ? grow + ' bag' + (grow === 1 ? '' : 's') + ' incubating, ' + g.fruiting + ' fruiting' : 'No batches yet'),
@@ -1507,7 +1921,7 @@
       '<div><b>' + esc(kg(g.grams)) + '</b><span>Harvested</span></div></div></div>';
     if (overviewOld) h += '<div class="note red">The tracker script is an older version, so only batches on this phone are listed. Redeploy the script.</div>';
     if (!list.length) h += '<div class="card"><div class="empty"><b>No substrate batches yet</b>New batch makes the bag labels for a batch and adds it to the tracker. Then scan its bags to log fruiting and harvests.</div></div>';
-    h += cards + '<button class="btn line small" data-act="subRefresh">' + ic('refresh') + 'Check tracker again</button>' +
+    h += filterRow('sub', items, shown.length, 'batch', 'batches') + (list.length && !shown.length ? noMatch('sub') : '') + cards + '<button class="btn line small" data-act="subRefresh">' + ic('refresh') + 'Check tracker again</button>' +
          '<div class="hint center" style="margin-top:8px">' + esc(readText()) + '. Batches inoculated in the last ' + ALERT.windowDays + ' days.</div>';
     $('#v-sub').innerHTML = h;
   }
@@ -1554,6 +1968,8 @@
 
   function showCultBatch(id) {
     var k = kindOf(id), K = KINDS[k];
+    if (!onView('cultbatch') && !onView('unit') && !(stageCat.fresh && stageCat.id === id)) stageCat = { id: '', cat: '' };   // opened afresh: every unit
+    stageCat.fresh = false;
     currentCultBatch = id; curKind = k;
     var b = cultInfo(id), units = unitIds(id, b.bags), n = {}, active = 0, ready = 0, rows = '';
     units.forEach(function (u) {
@@ -1561,14 +1977,14 @@
       n[c] = (n[c] || 0) + 1;
       if (!st.done) { active++; if (st.ready) ready++; }
       rows += row({ title: K.Unit + ' ' + pad(bagNo(u)), sub: esc(st.last ? lastText(st.last) + ' - ' + shortDate(st.last.ts) : 'Nothing logged yet'),
-                    end: pill(st.label, unitTone(st)), attr: 'data-unit="' + esc(u) + '"', chev: true });
+                    end: pill(st.label, unitTone(st)), attr: 'data-unit="' + esc(u) + '" data-cat="' + c + '"', chev: true });
     });
     var status = batches[id] ? batches[id].status : 'ok';
     var top = status !== 'ok' ? statusPill(status) : !units.length ? '' : !active ? pill('Finished', '') : ready === active ? pill('Ready', 'green') : pill('Growing', 'blue');
     var h = (cultBack === 'data' ? backBtn('data-act="batches"', 'Data') : backBtn('data-act="cultList"', K.name)) + batchNotes(id, status, 'Add it under ' + K.name + ' > New batch.') +
       '<div class="card"><div class="idrow"><p class="bigid">' + esc(id) + '</p>' + top + '</div>' + headHtml(id) +
-      '<div class="muted">' + esc(cultLine(b, k, null)) + '</div>' + stageBar(n, CULT_NAMES) + dl(cultCells(b, k, null, !active || ready === active)) + '</div>' +
-      '<div class="card list"><div class="card-h"><h2>' + K.Unit + 's</h2><span class="meta">' + active + ' active</span></div><div class="rows">' +
+      '<div class="muted">' + esc(cultLine(b, k, null)) + '</div>' + stageBar(n, CULT_NAMES, true) + dl(cultCells(b, k, null, !active || ready === active)) + '</div>' +
+      '<div class="card list"><div class="card-h"><h2>' + K.Unit + 's</h2><span class="meta unitsMeta">' + active + ' active</span></div><div class="rows">' +
         (rows || noneRow('No ' + K.unit + 's - set how many under Edit details')) + '</div></div>' +
       '<div class="card list">' +
         (active ? actFold('step', 'blue', 'Update all active ' + K.unit + 's', K.Unit + 's in a batch usually grow together: pick the stage once',
@@ -1577,10 +1993,11 @@
         row({ button: true, attr: 'data-act="sendPrint"', icon: 'printer', tone: 'green', title: 'Send ' + K.unit + ' labels to Print', sub: 'All ' + (b.bags || 0) + ', printed together in the Print tab' }) +
         row({ button: true, attr: 'data-act="cultEdit"', icon: 'edit', title: 'Edit details', sub: K.Unit + ' entries stay as they are' }) +
         row({ button: true, attr: 'data-act="cultDup"', icon: 'copy', title: 'Duplicate', sub: 'A new batch with these details' }) +
-      '</div>' + lineageHtml(id, null) +
+      '</div>' + lineHtml(id) + lineageHtml(id, null) +
       '<button class="btn redline small" data-act="cultDelete">' + ic('bin') + 'Delete this batch</button>' +
       '<div class="hint center" style="margin-top:8px">For a batch added by mistake: removes it from the ' + K.tab + ' tab with all its ' + K.unit + ' entries.</div>';
     $('#v-cultbatch').innerHTML = h;
+    applyStageFilter($('#v-cultbatch'));
     show('cultbatch');
     if (navigator.onLine && batches[id] && batches[id].status === 'ok' && !(cult[k] && cult[k].bags)) loadCult(k);
   }
@@ -1593,7 +2010,8 @@
     currentBag = unit; curKind = k;
     var b = cultInfo(id), st = unitStatus(unit), log = unitLog(unit), status = batches[id] ? batches[id].status : 'ok';
     var h = unitFrom === 'scan' ? backBtn('data-act="scan"', 'Scan next') : unitFrom === 'alerts' ? backBtn('data-act="today"', 'Today') :
-            unitFrom === 'home' ? backBtn('data-act="home"', 'Home') : backBtn('data-cbatch="' + esc(id) + '"', id);
+            unitFrom === 'home' ? backBtn('data-act="home"', 'Home') : unitFrom === 'activity' ? backBtn('data-act="activity"', 'Activity') :
+            backBtn('data-cbatch="' + esc(id) + '"', id);
     h += batchNotes(id, status, 'Add it under ' + K.name + ' > New batch; entries stay on this phone until then.');
     h += '<div class="card"><div class="idrow"><p class="bigid">' + esc(unit) + '</p>' + pill(st.label, unitTone(st)) + '</div>' + headHtml(id) +
       '<div class="muted">' + esc(cultLine(b, k, unit)) + '</div>' + timeline(unitSteps(k, b, unit, st)) + dl(cultCells(b, k, unit, st.ready || st.done)) + '</div>';
@@ -1629,7 +2047,7 @@
       h += '<div class="card list"><div class="card-h"><h2>History</h2><span class="meta">' + log.length + '</span></div><div class="rows">' +
         log.slice().reverse().map(function (e) {
           var look = eventLook(e);
-          return row({ html: e.type === 'used' ? usedHtml(e) : esc(lastText(e)), sub: esc(fmtDate(e.ts) + (e.note ? ' - ' + e.note : '')),
+          return row({ html: e.type === 'used' ? usedHtml(e) : esc(lastText(e)), sub: esc(fmtDate(e.ts) + (e.note ? ' - ' + e.note : '') + (on('activity') && e.device ? ' - ' + e.device : '')),
                        icon: look[0], tone: look[1], end: e.ro ? 'in tracker' : xBtn(e.id) });
         }).join('') + '</div></div>';
     }
@@ -1641,6 +2059,7 @@
     if (unitFrom === 'scan') return show('scan');
     if (unitFrom === 'alerts') return backToToday();
     if (unitFrom === 'home') return show('home');
+    if (unitFrom === 'activity') return show('activity');
     showCultBatch(batchOf(unit));
   }
 
@@ -2043,13 +2462,15 @@
   }
 
   // ---------- actions ----------
-  function addEvent(e) {
+  // hold: one of several entries in a row (whole-batch and bulk actions) - the caller saves and syncs once at the end
+  function addEvent(e, hold) {
     e.id = uid(); e.ts = new Date().toISOString(); e.batch = batchOf(e.bag); e.device = cfg.device || ''; e.synced = false;
-    events.push(e); persist(); sync();
+    events.push(e);
+    if (!hold) { persist(); sync(); }
   }
 
   document.addEventListener('click', function (ev) {
-    var t = ev.target.closest('[data-act],[data-tab],[data-reason],[data-batch],[data-bag],[data-abag],[data-pick],[data-cbatch],[data-unit],[data-sbatch],[data-todo]');
+    var t = ev.target.closest('[data-act],[data-tab],[data-reason],[data-batch],[data-bag],[data-abag],[data-pick],[data-cbatch],[data-unit],[data-sbatch],[data-todo],[data-scat]');
     if (!t) return;
     if (onView('data') && !t.dataset.tab) dataAt = $('main').scrollTop;   // leaving Data for a row: its back link returns here
     if (t.dataset.todo) {   // a line of the board: its list on the Today screen
@@ -2061,7 +2482,22 @@
     if (t.dataset.pick) {   // chip groups: one choice, and its Save button wakes up
       document.querySelectorAll('[data-pick="' + t.dataset.pick + '"]').forEach(function (b) { b.classList.toggle('on', b === t); });
       var need = document.querySelector('[data-need="' + t.dataset.pick + '"]'); if (need) need.disabled = false;
+      if (/^bk/.test(t.dataset.pick)) { scanPick[t.dataset.pick] = t.dataset.v; scanSaveState(); }   // bulk scanner: kept when its list redraws
       return;
+    }
+    if (t.dataset.scat) {   // a part or count of a stage bar (trial feature stageTap): only the units in that state
+      var page = t.closest('#v-batches, #v-cultbatch');
+      if (page) {
+        var pid = page.id === 'v-batches' ? currentSubBatch : currentCultBatch;
+        stageCat = { id: pid, cat: stageCat.id === pid && stageCat.cat === t.dataset.scat ? '' : t.dataset.scat };   // the same again: all of them
+        return applyStageFilter(page);
+      }
+      var lc = t.closest('[data-sbatch], [data-cbatch]');   // a list card: open its batch showing only that state
+      if (!lc) return;
+      stageCat = { id: lc.dataset.sbatch || lc.dataset.cbatch, cat: t.dataset.scat, fresh: true };
+      if (lc.dataset.sbatch) return openSubstrateBatch(lc.dataset.sbatch);
+      cultBack = onView('data') ? 'data' : '';
+      return openRef(lc.dataset.cbatch);
     }
     if (t.dataset.cbatch) {   // agar / LC / spawn batch (list card, back link, lineage, Data); opened from Data, its back link goes there
       cultBack = onView('data') ? 'data' : onView('cultbatch') || onView('unit') ? cultBack : '';
@@ -2078,12 +2514,69 @@
     if (t.dataset.abag) { var list = t.closest('[id^="todo-"]'); todoAt = list ? list.id : ''; return openAlertBag(t.dataset.abag); }
     if (t.dataset.batch) return showBatch(t.dataset.batch);
     if (t.dataset.bag) {
-      if (onView('data') && !isCulture(t.dataset.bag)) takeSubstrateBatch(batchOf(t.dataset.bag));   // a Data stat can be for a tracker-only batch
-      return showBag(t.dataset.bag, onView('batches') ? 'batch' : onView('home') ? 'home' : onView('data') ? 'data' : '');
+      // a Data stat or an activity row can be for a batch only the tracker has: put it on the phone, so the bag can be logged on
+      var tb = t.dataset.bag, tid = batchOf(tb);
+      if (onView('data') || onView('home') || onView('activity')) { if (!isCulture(tb)) takeSubstrateBatch(tid); else if (knownCult(tid)) ensureCultBatch(tid); }
+      return showBag(tb, onView('batches') ? 'batch' : onView('home') ? 'home' : onView('data') ? 'data' : onView('activity') ? 'activity' : '');
     }
 
     var act = t.dataset.act;
     if (act === 'scan') return show('scan');
+    // ----- trial features -----
+    if (act === 'activity') return show('activity');
+    if (act === 'actPhone') { actPhone = t.dataset.v || ''; return renderActivity(); }
+    if (act === 'actRefresh') { loadOverview(true); CULT_KINDS.forEach(function (k) { loadCult(k); }); return; }
+    if (act === 'flt' || act === 'fltClear') {
+      var fk = t.dataset.list;
+      if (act === 'fltClear') cfg.flt[fk] = {}; else (cfg.flt[fk] || (cfg.flt[fk] = {}))[t.dataset.k] = t.dataset.v;
+      save('mq_cfg', cfg);
+      return fk === 'sub' ? renderSub() : renderCult();
+    }
+    if (act === 'batchFruit') {
+      var fb = currentSubBatch, ft = uid(), todo = bagsOf(fb).filter(function (bag) { return bagCat(bagState(bag)) === 'grow'; });
+      if (!todo.length) return toast('No incubating bags left');
+      todo.forEach(function (bag) { addEvent({ bag: bag, type: 'fruiting', bulk: ft }, true); });
+      persist(); sync();
+      toast(plural(todo.length, 'bag') + ' sent to fruiting');
+      return showBatch(fb);
+    }
+    if (act === 'batchDiscard') {
+      var db = currentSubBatch, dwhy = picked('bdisc'), fin = /^Finished/.test(dwhy);
+      var rest = bagsOf(db).filter(function (bag) { return !bagState(bag).discard; });
+      if (!dwhy) return;
+      if (!rest.length) return toast('Every bag is finished or discarded already');
+      if (!confirm((fin ? 'Finish ' : 'Discard ') + plural(rest.length, 'bag') + ' of ' + db + ' as "' + dwhy + '"?')) return;
+      var dt = uid(), dnote = $('#batchNote').value.trim();
+      rest.forEach(function (bag) { addEvent({ bag: bag, type: 'discard', reason: dwhy, note: dnote, bulk: dt }, true); });
+      persist(); sync();
+      toast(plural(rest.length, 'bag') + (fin ? ' finished' : ' discarded'));
+      return showBatch(db);
+    }
+    if (act === 'bulkUndo') {   // a whole-batch or bulk-scan action: void each of its entries (from a batch page, only that batch's)
+      var grp = events.filter(function (x) { return x.bulk === t.dataset.id && !x.voided && x.type !== 'void' && (!t.dataset.ub || x.batch === t.dataset.ub); });
+      if (!grp.length) return toast('Nothing to undo');
+      if (!confirm('Undo "' + bulkWhat(grp[0]) + '" for ' + plural(grp.length, 'entry', 'entries') + '?')) return;
+      grp.forEach(function (x) {
+        x.voided = true;
+        events.push({ id: uid(), ts: new Date().toISOString(), bag: x.bag, batch: x.batch, type: 'void', ref: x.id, device: cfg.device || '', synced: false });
+      });
+      grp.forEach(function (x) { if (x.type === 'harvest') renumberBag(x.bag); });
+      persist(); sync(); toast('Undone: ' + plural(grp.length, 'entry', 'entries'));
+      if (scanLast && scanLast.id === t.dataset.id) scanLast = null;
+      return onView('batches') ? showBatch(currentSubBatch) : onView('scan') ? renderScanList() : null;
+    }
+    if (act === 'scanMode') { cfg.scanMode = t.dataset.v === 'many' ? 'many' : 'one'; save('mq_cfg', cfg); return renderScanUi(); }
+    if (act === 'scanAct') { scanAct = t.dataset.v; return renderScanList(); }
+    if (act === 'scanDel') {
+      scanList.items = scanList.items.filter(function (x) { return x.bag !== t.dataset.id; });
+      if (!scanList.items.length) scanList.kind = '';
+      saveScanList(); return renderScanList();
+    }
+    if (act === 'scanClear') {
+      if (scanList.items.length > 3 && !confirm('Take all ' + scanList.items.length + ' labels off the list? Nothing is logged for them.')) return;
+      scanList.items = []; scanList.kind = ''; saveScanList(); return renderScanList();
+    }
+    if (act === 'scanSave') return scanSave();
     if (act === 'today') return backToToday();
     if (act === 'cult') { curKind = KINDS[t.dataset.kind] ? t.dataset.kind : 'LC'; if (onView('data')) listFrom = 'data'; return show('cult'); }
     if (act === 'cultList') return show('cult');
@@ -2106,7 +2599,8 @@
       var targets = bulk ? unitIds(currentCultBatch).filter(function (u) { return !unitStatus(u).done; }) : [currentBag];
       var uk = KINDS[kindOf(bulk ? currentCultBatch : currentBag)];
       if (!targets.length) return toast('No active ' + uk.unit + 's');
-      targets.forEach(function (u) { addEvent({ bag: u, type: 'progress', reason: stage, note: note }); });
+      targets.forEach(function (u) { addEvent({ bag: u, type: 'progress', reason: stage, note: note }, true); });
+      persist(); sync();
       toast(stage + ' - ' + (bulk ? targets.length + ' ' + uk.unit + (targets.length === 1 ? '' : 's') : currentBag));
       return bulk ? showCultBatch(currentCultBatch) : afterUnitAction(currentBag);
     }
@@ -2185,7 +2679,10 @@
     }
   });
 
-  $('#manualGo').addEventListener('click', function () { if (openCode($('#manualId').value)) $('#manualId').value = ''; });
+  $('#manualGo').addEventListener('click', function () {
+    if (manyMode()) { scanAdd($('#manualId').value); $('#manualId').value = ''; return; }
+    if (openCode($('#manualId').value)) $('#manualId').value = '';
+  });
   $('#manualId').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#manualGo').click(); });
   // saved on every keystroke, so it survives closing the app straight after typing
   $('#device').addEventListener('input', function () { cfg.device = this.value.trim(); save('mq_cfg', cfg); updateSyncUi(); });
@@ -2197,6 +2694,22 @@
     if (isFinite(v)) { cfg.water = Math.max(0, Math.min(90, Math.round(v))); save('mq_cfg', cfg); }
     e.target.blur(); renderStats();
   });
+  // Settings > Trial features: switched off, a feature is gone at once on this phone; switched on, it is back
+  document.addEventListener('change', function (e) {
+    var f = e.target.dataset ? e.target.dataset.trial : ''; if (!f) return;
+    if (e.target.checked) delete cfg.off[f]; else cfg.off[f] = true;
+    save('mq_cfg', cfg); refreshAlerts();
+    toast(FEATURES.filter(function (x) { return x[0] === f; })[0][1] + (e.target.checked ? ' on' : ' off'));
+  });
+  // Bulk scanner: the weight typed next to each bag, and the note, are kept as they are typed
+  document.addEventListener('input', function (e) {
+    var bag = e.target.dataset ? e.target.dataset.gbag : '';
+    if (e.target.id === 'bkNote') scanNote = e.target.value;
+    if (!bag) return;
+    scanList.items.forEach(function (it) { if (it.bag === bag) it.g = e.target.value; });
+    saveScanList(); scanSaveState();
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.gbag) e.target.blur(); });
   $('#removeHours').addEventListener('change', function () { cfg.removeHours = Number(this.value) || 0; save('mq_cfg', cfg); autoRemove(); });
   $('#theme').addEventListener('change', function () { cfg.theme = this.value; save('mq_cfg', cfg); applyTheme(); });
   $('#alertRefresh').addEventListener('click', function () { loadOverview(true); });
@@ -2278,6 +2791,125 @@
   // the Print tab (another tab of this browser) clears or adds labels: keep the Home count right
   window.addEventListener('storage', function (e) { if (/^mq_print/.test(e.key || '') && onView('home')) renderCultTiles(); });
 
+  // ---------- bulk scanner (trial feature bulkScan) ----------
+  // "Many in a row": each label scanned goes on a list instead of opening its page; then one action is saved for all of
+  // them - sent to fruiting, harvest (a weight typed next to each bag), discard / finish, or a culture stage. One kind per
+  // list (substrate bags, or one culture kind's units) because their actions differ. The list is kept on the phone.
+  var scanList = load('mq_scanlist', null), scanAct = '', scanPick = {}, scanNote = '', scanLast = null;
+  if (!scanList || !Array.isArray(scanList.items)) scanList = { kind: '', items: [] };
+  function saveScanList() { save('mq_scanlist', scanList); }
+  function manyMode() { return on('bulkScan') && cfg.scanMode === 'many'; }
+  function scanActs() { return scanList.kind ? [['stage', 'Stage'], ['discard', 'Finish or discard']] : [['fruiting', 'Sent to fruiting'], ['harvest', 'Harvest'], ['discard', 'Discard']]; }
+  function renderScanUi() {
+    var many = manyMode();
+    $('#v-scan').classList.toggle('many', many);
+    $('#scanTop').innerHTML = on('bulkScan') ? '<div class="lf"><div class="seg" role="group" aria-label="Scan mode">' +
+      segBtn('data-act="scanMode" data-v="one"', !many, 'One at a time') + segBtn('data-act="scanMode" data-v="many"', many, 'Many in a row') + '</div>' +
+      '<span class="hint">' + (many ? 'Each label goes on the list below' : 'Each label opens its page') + '</span></div>' : '';
+    renderScanList();
+  }
+  // where a scanned bag / jar is now, for its line on the list
+  function scanItemSub(bag) {
+    if (isCulture(bag)) { var u = unitStatus(bag); return u.label + (u.last ? ', logged ' + shortDate(u.last.ts) : ''); }
+    var st = bagState(bag), c = bagCat(st), f = st.harvests.length;
+    return c === 'grow' ? 'Incubating' : c === 'lost' ? 'Discarded - ' + st.discard.reason : c === 'done' ? 'Finished' :
+           f ? plural(f, 'harvest') + ', ' + kg(bagTotal(bag)) : 'Fruiting since ' + shortDate(st.fruiting.ts);
+  }
+  function scanSaveText() {
+    var n = scanList.items.length, unit = scanList.kind ? KINDS[scanList.kind].unit : 'bag';
+    if (scanAct === 'harvest') return 'Save ' + plural(scanList.items.filter(function (it) { return parseFloat(it.g) > 0; }).length, 'harvest');
+    return scanAct === 'fruiting' ? 'Sent to fruiting - ' + plural(n, unit) : scanAct === 'stage' ? 'Save the stage for ' + plural(n, unit) :
+           scanAct === 'discard' ? 'Save for ' + plural(n, unit) : 'Pick what happened first';
+  }
+  // the Save button wakes up once the action has what it needs: a reason, a stage, or at least one weight
+  function scanSaveState() {
+    var b = $('#bulkBox [data-act="scanSave"]'); if (!b) return;
+    b.disabled = !(scanAct === 'fruiting' || scanAct === 'harvest' && scanList.items.some(function (it) { return parseFloat(it.g) > 0; }) ||
+                   scanAct === 'discard' && !!picked('bkWhy') || scanAct === 'stage' && !!picked('bkStage'));
+    b.querySelector('span').textContent = scanSaveText();
+  }
+  function renderScanList() {
+    var box = $('#bulkBox');
+    if (!manyMode()) { box.innerHTML = ''; return; }
+    var L = scanList, K = L.kind ? KINDS[L.kind] : null, unit = K ? K.unit : 'bag', acts = scanActs(), n = L.items.length;
+    if (!acts.some(function (a) { return a[0] === scanAct; })) scanAct = '';
+    var typing = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.gbag : '';
+    var h = '<div class="card list bulk"><div class="card-h"><h2>' + esc(K ? K.short + ' ' + unit + 's' : 'Substrate bags') + '</h2><span class="meta">' + plural(n, unit) + ' on the list</span></div>' +
+      '<div class="pad"><div class="seg" role="group" aria-label="What happened">' + acts.map(function (a) { return segBtn('data-act="scanAct" data-v="' + a[0] + '"', scanAct === a[0], a[1]); }).join('') + '</div>';
+    if (scanAct === 'discard') h += chips('bkWhy', K ? K.discard : REASONS, 'danger');
+    if (scanAct === 'stage') h += chips('bkStage', K.stages);
+    if (scanAct === 'discard' || scanAct === 'stage') h += '<input type="text" id="bkNote" placeholder="Note (optional)">';
+    if (scanAct === 'harvest') h += '<div class="hint" style="margin-top:8px">Type each bag\'s weight next to it. Bags with no weight stay on the list.</div>';
+    if (!scanAct) h += '<div class="hint" style="margin-top:8px">Pick what happened' + (n ? '' : ', then scan the labels one after another') + '.</div>';
+    h += '</div>';
+    h += n ? '<div class="rows">' + L.items.map(function (it) {
+      var end = (scanAct === 'harvest' ? '<input class="bkg" type="number" inputmode="decimal" min="0" step="0.1" placeholder="grams" data-gbag="' + esc(it.bag) + '" value="' + esc(it.g || '') + '" aria-label="Grams for ' + esc(it.bag) + '">' : '') +
+                '<button class="x" data-act="scanDel" data-id="' + esc(it.bag) + '" aria-label="Take ' + esc(it.bag) + ' off the list">' + ic('x') + '</button>';
+      return row({ title: it.bag, sub: esc(scanItemSub(it.bag)), end: end });
+    }).join('') + '</div>' : '<div class="empty"><b>Nothing scanned yet</b>Hold each label in the frame: it goes on this list.</div>';
+    if (n) h += '<div class="pad"><button class="btn' + (scanAct === 'discard' ? ' red' : '') + '" data-act="scanSave" disabled>' + ic('check') + '<span></span></button>' +
+      '<button class="btn line small" data-act="scanClear">Clear the list</button></div>';
+    if (scanLast) h += row({ button: true, attr: 'data-act="bulkUndo" data-id="' + esc(scanLast.id) + '"', icon: 'refresh', title: 'Undo: ' + scanLast.what,
+      sub: esc(plural(scanLast.n, 'entry', 'entries') + ', ' + agoText(scanLast.at)) });
+    box.innerHTML = h + '</div>';
+    ['bkWhy', 'bkStage'].forEach(function (g) {
+      if (scanPick[g]) [].forEach.call(box.querySelectorAll('[data-pick="' + g + '"]'), function (b) { b.classList.toggle('on', b.dataset.v === scanPick[g]); });
+    });
+    var nt = $('#bkNote'); if (nt) nt.value = scanNote;
+    if (typing) { var ti = box.querySelector('[data-gbag="' + typing + '"]'); if (ti) ti.focus(); }
+    scanSaveState();
+  }
+  function scanAdd(text) {
+    var c = parseCode(text);
+    if (!c) { toast('Not a MycoQR code'); return; }
+    var k = kindOf(c.batch), L = scanList;
+    function what(kk) { return kk ? KINDS[kk].name.toLowerCase() + ' ' + KINDS[kk].unit + 's' : 'substrate bags'; }
+    function buzz() { if (navigator.vibrate) navigator.vibrate([60, 80, 60]); }
+    if (L.items.length && k !== L.kind) { toast('The list has ' + what(L.kind) + ': save or clear it before scanning ' + what(k)); buzz(); return; }
+    if (L.items.some(function (x) { return x.bag === c.bag; })) { toast(c.bag + ' is on the list already'); return; }
+    prepBatch(c, function (ok) {
+      if (!ok) { toast(c.batch + ' is not in the tracker - add the batch first'); buzz(); return; }
+      if ((L.items.length && k !== L.kind) || L.items.some(function (x) { return x.bag === c.bag; })) return;   // changed while the tracker was asked
+      if (!L.items.length) L.kind = k;
+      L.items.unshift({ bag: c.bag, g: '' }); saveScanList();
+      if (navigator.vibrate) navigator.vibrate(40);
+      toast(c.bag + ' - ' + plural(L.items.length, k ? KINDS[k].unit : 'bag') + ' on the list');
+      renderScanList();
+      var gi = scanAct === 'harvest' ? $('#bulkBox [data-gbag="' + c.bag + '"]') : null;
+      if (gi) gi.focus();
+      // what other phones logged on it since this phone last asked the tracker
+      if (navigator.onLine && batches[c.batch] && batches[c.batch].status === 'ok' && Date.now() - (lookedAt[c.batch] || 0) > 5 * 60000) {
+        lookup(c.batch).then(function (j) { takeLookup(c.batch, j); if (onView('scan')) renderScanList(); }).catch(function () {});
+      }
+    });
+  }
+  function scanSave() {
+    var L = scanList, unit = L.kind ? KINDS[L.kind].unit : 'bag', tag = uid(), done = 0, skipped = 0, keep = [], last = null;
+    var why = scanAct === 'discard' ? picked('bkWhy') : '', stg = scanAct === 'stage' ? picked('bkStage') : '', note = scanNote.trim();
+    if (!scanAct || scanAct === 'discard' && !why || scanAct === 'stage' && !stg) return;
+    if (scanAct === 'discard' && !confirm((why === 'Used up' || /^Finished/.test(why) ? 'Finish ' : 'Discard ') + plural(L.items.length, unit) + ' as "' + why + '"?')) return;
+    L.items.forEach(function (it) {
+      var bag = it.bag, cu = isCulture(bag), st = cu ? null : bagState(bag), e;
+      if (cu ? unitStatus(bag).done : st.discard) { skipped++; return; }   // finished or discarded meanwhile (maybe on another phone)
+      if (scanAct === 'harvest') {
+        var g = parseFloat(it.g);
+        if (!(g > 0 && g <= 20000)) { keep.push(it); return; }   // no weight typed yet: stays on the list
+        e = { bag: bag, type: 'harvest', grams: Math.round(g * 10) / 10, flush: st.harvests.length + 1 };
+      } else if (scanAct === 'fruiting') {
+        if (st.fruiting || st.harvests.length) { skipped++; return; }
+        e = { bag: bag, type: 'fruiting' };
+      } else if (scanAct === 'stage') e = { bag: bag, type: 'progress', reason: stg, note: note };
+      else e = { bag: bag, type: 'discard', reason: why, note: note };
+      e.bulk = tag; addEvent(e, true); last = e; done++;
+    });
+    persist(); sync();
+    L.items = keep; if (!keep.length) L.kind = ''; saveScanList();
+    if (done) { scanLast = { id: tag, n: done, at: Date.now(), what: bulkWhat(last) }; scanPick = {}; scanNote = ''; }
+    toast(done ? 'Saved for ' + plural(done, unit) + (skipped ? ', ' + skipped + ' done already' : '') + (keep.length ? ', ' + keep.length + ' without a weight left on the list' : '') :
+          skipped ? 'Nothing saved: already done' : 'Type the weights first');
+    renderScanList();
+  }
+
   // ---------- camera ----------
   var stream = null, raf = 0, detector = null, lastCode = '', lastAt = 0;
   var canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -2302,9 +2934,9 @@
   }
   function found(text) {
     var now = Date.now();
-    if (text === lastCode && now - lastAt < 2500) return;   // ignore the same code held in view
+    if (text === lastCode && now - lastAt < 2500) { lastAt = now; return; }   // ignore the same code while it stays in view
     lastCode = text; lastAt = now;
-    openCode(text);
+    if (manyMode()) scanAdd(text); else openCode(text);
   }
   function tick() {
     if (!stream) return;
@@ -2336,7 +2968,7 @@
     im.onload = function () {
       var text = decodeFrom(im, im.naturalWidth, im.naturalHeight, 1200) || decodeFrom(im, im.naturalWidth, im.naturalHeight, 600);
       URL.revokeObjectURL(im.src);
-      if (text) openCode(text); else toast('No QR code found in that photo');
+      if (!text) toast('No QR code found in that photo'); else if (manyMode()) scanAdd(text); else openCode(text);
     };
     im.onerror = function () { toast('Could not read that photo'); };
     im.src = URL.createObjectURL(f);
@@ -2351,6 +2983,7 @@
   // used for testing
   window.MycoQR = { openCode: openCode, parseCode: parseCode, autoRemove: autoRemove, checkBatches: checkBatches, alertMissing: alertMissing,
                     computeAlerts: computeAlerts, loadOverview: loadOverview, loadCult: loadCult, unitStatus: unitStatus,
+                    nextFlush: nextFlush, flushGap: flushGap, bagBe: bagBe, activity: activity, lineOf: lineOf, board: board,
                     state: function () { return { batches: batches, events: events, cfg: cfg, remote: remote, overview: overview, cult: cult }; } };
   applyTheme();
   applyOverview();

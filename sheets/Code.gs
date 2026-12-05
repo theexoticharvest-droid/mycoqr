@@ -171,13 +171,14 @@ function doGet(e) {
 }
 
 // Entries tab as {batch: {bag: {harvests: [], fruiting, discard}}}; one batch only when an id is given.
+// Each entry carries the name of the phone that sent it (device), for the app's activity list.
 function readEntries(id) {
   var all = {};
   var es = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TAB);
   if (!es || es.getLastRow() < 2) return all;
   var rows = es.getRange(1, 1, es.getLastRow(), es.getLastColumn()).getValues();
   var h = rows[0].map(String), c = {};
-  ['entry_id', 'timestamp', 'batch', 'bag', 'type', 'flush', 'grams', 'reason', 'note', 'child', 'ml'].forEach(function (k) { c[k] = h.indexOf(k); });
+  ['entry_id', 'timestamp', 'batch', 'bag', 'type', 'flush', 'grams', 'reason', 'note', 'child', 'ml', 'device'].forEach(function (k) { c[k] = h.indexOf(k); });
   function get(x, k) { return c[k] >= 0 ? x[c[k]] : ''; }
   for (var i = 1; i < rows.length; i++) {
     var x = rows[i], bid = String(x[c.batch]).toUpperCase();
@@ -186,14 +187,14 @@ function readEntries(id) {
     var bag = String(x[c.bag]).toUpperCase();
     var ts = x[c.timestamp] instanceof Date ? x[c.timestamp].toISOString() : String(x[c.timestamp]);
     var b = bags[bag] || (bags[bag] = { harvests: [], fruiting: null, discard: null, log: [] });
-    var type = String(x[c.type]);
+    var type = String(x[c.type]), device = String(get(x, 'device'));
     if (cultureKind(bid)) {   // liquid culture / spawn: every entry, oldest first
       b.log.push({ id: String(x[c.entry_id]), ts: ts, type: type, reason: String(get(x, 'reason')), note: String(get(x, 'note')),
-                   child: String(get(x, 'child')), ml: Number(get(x, 'ml')) || 0, grams: Number(get(x, 'grams')) || 0 });
+                   child: String(get(x, 'child')), ml: Number(get(x, 'ml')) || 0, grams: Number(get(x, 'grams')) || 0, device: device });
     }
-    if (type === 'harvest') b.harvests.push({ id: String(x[c.entry_id]), flush: Number(x[c.flush]) || 0, grams: Number(x[c.grams]) || 0, ts: ts });
-    else if (type === 'fruiting') b.fruiting = { id: String(x[c.entry_id]), ts: ts };
-    else if (type === 'discard') b.discard = { id: String(x[c.entry_id]), reason: String(x[c.reason]), note: String(x[c.note]), ts: ts };
+    if (type === 'harvest') b.harvests.push({ id: String(x[c.entry_id]), flush: Number(x[c.flush]) || 0, grams: Number(x[c.grams]) || 0, ts: ts, device: device });
+    else if (type === 'fruiting') b.fruiting = { id: String(x[c.entry_id]), ts: ts, device: device };
+    else if (type === 'discard') b.discard = { id: String(x[c.entry_id]), reason: String(x[c.reason]), note: String(x[c.note]), ts: ts, device: device };
   }
   Object.keys(all).forEach(function (k) {
     Object.keys(all[k]).forEach(function (g) {
