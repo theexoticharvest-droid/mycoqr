@@ -1,10 +1,12 @@
 /**
  * MycoQR -> Google Sheets receiver.
  *
- * Setup / update:
- *   1. Open the Google Sheet > Extensions > Apps Script, replace the code with this file, Save.
- *   2. First time: Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone.
- *      Update: Deploy > Manage deployments > pencil > Version: New version > Deploy (keeps the URL).
+ * Deploying: Claude sends this folder with clasp from the owner's PC (sheets/.clasp.json, git-ignored):
+ *   clasp push --force, then clasp update-deployment <the AKfycb... id in TRACKER_URL> - a new version, same URL.
+ *   Change the script here, not in the online editor: a push replaces the whole online project with this folder.
+ * By hand (fallback): open the Google Sheet > Extensions > Apps Script, replace the code with this file, Save, then
+ *   Deploy > Manage deployments > pencil > Version: New version > Deploy (keeps the URL).
+ *   First time only: Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone.
  *
  * Anyone holding the URL can add rows.
  * Tabs: "Grow Room" (one row per batch, added from the label page), "Agar", "LC" and "Spawn Run" (one row per
