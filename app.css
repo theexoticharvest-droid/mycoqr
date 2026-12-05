@@ -468,6 +468,54 @@ label.check.trial small { display: block; margin-top: 1px; font-size: 12.5px; co
 .bulk .pad .seg { margin: 2px 0 4px; }
 .bulk .pad + .rows { border-top: 1px solid var(--line); }
 
+/* ---------- trial features, waves 2 and 3 (2026-12-05) ---------- */
+.tile[hidden], .tiles[hidden], .sec[hidden] { display: none; }
+.card-h.tap { cursor: pointer; }
+.card-h > svg.chev { width: 18px; height: 18px; color: var(--ink3); flex: none; }
+/* harvest grade: chips next to their label */
+.gradeline { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-top: 10px; }
+.gradeline > span { font-size: 13.5px; font-weight: 650; color: var(--ink2); flex: none; }
+.gradeline .chips { margin: 0; }
+.gr { background: var(--blue); }
+/* a bag kept with contamination, or at risk through its spawn bag: an amber frame and its own buttons */
+.card.warnbox { border: 1.5px solid var(--amber); }
+.card-h h2 > svg { width: 18px; height: 18px; vertical-align: -3px; margin-right: 6px; color: var(--amber); }
+.warnbox .btnrow { margin-top: 12px; }
+.warnbox .btnrow + .btn { margin-top: 8px; }
+/* rooms: the latest day, then a small chart per measure, then every day as a table */
+.roomnow { display: flex; flex-wrap: wrap; gap: 10px; }
+.roomnow > div { flex: 1; min-width: 120px; background: var(--surface2); border-radius: 12px; padding: 10px 12px; }
+.roomnow .k { display: block; font-size: 11px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; color: var(--ink3); }
+.roomnow b { display: block; font-size: 24px; font-weight: 760; letter-spacing: -.02em; margin: 2px 0 6px; font-variant-numeric: tabular-nums; }
+.roomnow small { display: block; margin-top: 6px; font-size: 12px; color: var(--ink2); }
+.roomnow + .hint { margin-top: 8px; }
+.chart { margin-top: 12px; max-width: 520px; }
+.chart:first-child { margin-top: 0; }
+.chart .ch-h { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+.chart .ch-h b { flex: 1; font-weight: 650; }
+.chart .ch-read { color: var(--ink2); font-variant-numeric: tabular-nums; text-align: right; }
+svg.lc { display: block; width: 100%; height: auto; margin-top: 4px; touch-action: pan-y; cursor: crosshair; }
+svg.lc .band { fill: var(--brand-soft); }
+svg.lc .grid { stroke: var(--line); stroke-width: 1; }
+svg.lc .ax { fill: var(--ink3); font-size: 10px; font-family: inherit; }
+svg.lc .ln { fill: none; stroke: var(--teal); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+svg.lc .pt { fill: var(--teal); stroke: var(--surface); stroke-width: 1.5; }
+svg.lc .pt.out { fill: var(--amber); }
+svg.lc .mk { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid2 label { display: block; font-size: 12.5px; font-weight: 650; color: var(--ink2); min-width: 0; }
+.grid2 input { margin-top: 5px; }
+details.tview.inner { border-top: 1px solid var(--line); padding: 12px 16px 4px; }
+details.tview.inner > summary { list-style: none; display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 650; }
+details.tview.inner > summary::-webkit-details-marker { display: none; }
+details.tview.inner > summary svg { width: 18px; height: 18px; color: var(--ink3); transition: transform .15s; }
+details.tview.inner[open] > summary svg { transform: rotate(90deg); }
+details.tview.inner[open] > summary { margin-bottom: 8px; }
+pre.code { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface2); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; color: var(--ink); margin: 6px 0 10px; }
+/* bulk scanner: more actions than fit - the row scrolls */
+.bulk .pad .seg { overflow-x: auto; scrollbar-width: none; }
+.bulk .pad .seg::-webkit-scrollbar { display: none; }
+
 /* ---------- PC pages: Labels and Print ---------- */
 body.page { background: var(--bg); }
 .page .bar { position: sticky; top: 0; z-index: 2; }

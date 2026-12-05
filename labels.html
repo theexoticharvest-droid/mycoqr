@@ -7,8 +7,8 @@
 <!-- light / dark as set in the app (Settings > Appearance) -->
 <script>try { var t = JSON.parse(localStorage.getItem('mq_cfg') || '{}').theme || 'auto';
   document.documentElement.setAttribute('data-theme', t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'); } catch (e) {}</script>
-<link rel="stylesheet" href="app.css?v=15">
-<link rel="stylesheet" href="labelkit.css?v=15">
+<link rel="stylesheet" href="app.css?v=16">
+<link rel="stylesheet" href="labelkit.css?v=16">
 </head>
 <body class="page">
 
@@ -58,8 +58,8 @@
 <div id="sheets"></div>
 
 <script src="vendor/qrcode.js"></script>
-<script src="defaults.js?v=15"></script>
-<script src="labelkit.js?v=15"></script>
+<script src="defaults.js?v=16"></script>
+<script src="labelkit.js?v=16"></script>
 <script>
 (function () {
   'use strict';
@@ -97,14 +97,14 @@
   ['pellets', 'nutrition', 'gypsum'].forEach(function (id) { if (el[id].selectedIndex < 0) el[id].selectedIndex = 0; });
 
   // Batch # = species code, year, batch number: LM-26-B03. The code comes from the species defaults,
-  // or the initials of any other species (LC, SP and AG are kept for cultures).
+  // or the initials of any other species (LC, SP, AG and SR are kept for cultures and spores).
   function speciesCode(name) {
     var d = SPECIES.filter(function (x) { return common(x.name) === common(name); })[0];
     if (d && d.code) return d.code;
     var w = shortSp(name).replace(/[^A-Za-z\s]/g, '').trim().split(/\s+/).filter(Boolean);
     if (!w.length) return '';
     var c = (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase();
-    return /^(LC|SP|AG)$/.test(c) ? c[0] + 'X' : c;
+    return /^(LC|SP|AG|SR)$/.test(c) ? c[0] + 'X' : c;
   }
 
   // ---------- substrate batches in the tracker ----------
@@ -280,7 +280,7 @@
     $('previewHead').textContent = 'Preview';
 
     if (!/^[A-Z0-9][A-Z0-9-]*$/.test(batch)) { msg.textContent = 'Batch # may only use letters, digits and dashes.'; return; }
-    if (/^(LC|SP|AG)-/.test(batch)) { msg.textContent = 'Batch # cannot start with LC, SP or AG - those mark liquid culture, spawn and agar. Use another species code.'; return; }
+    if (/^(LC|SP|AG|SR)-/.test(batch)) { msg.textContent = 'Batch # cannot start with LC, SP, AG or SR - those mark liquid culture, spawn, agar and spores. Use another species code.'; return; }
     if (!v.inoc) { msg.textContent = 'Pick an inoculation date.'; return; }
     var pct = Math.max(1, Math.min(50, parseInt(v.nutriPct, 10) || 15));
     $('nutriPctOut').textContent = pct;

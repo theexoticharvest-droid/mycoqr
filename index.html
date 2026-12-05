@@ -13,7 +13,7 @@
 <!-- light / dark before the first paint (Settings > Appearance; Auto follows the phone) -->
 <script>try { var t = JSON.parse(localStorage.getItem('mq_cfg') || '{}').theme || 'auto';
   document.documentElement.setAttribute('data-theme', t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'); } catch (e) {}</script>
-<link rel="stylesheet" href="app.css?v=15">
+<link rel="stylesheet" href="app.css?v=16">
 </head>
 <body class="app">
 
@@ -41,9 +41,13 @@
     </button>
     <div class="card list board" id="homeBoard"></div>
 
-    <!-- the four stages, in the order a culture goes through them -->
+    <!-- the stages, in the order a culture goes through them (spores and strains are trial features) -->
     <h2 class="sec">Cultures</h2>
     <div class="tiles">
+      <button class="tile" id="tileSR" data-act="cult" data-kind="SR" hidden>
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.6"/><circle cx="5.5" cy="7.5" r="1.6"/><circle cx="18.5" cy="7.5" r="1.6"/><circle cx="6.5" cy="17.5" r="1.6"/><circle cx="17.5" cy="17.5" r="1.6"/><circle cx="12" cy="4" r="1.2"/><circle cx="12" cy="20.5" r="1.2"/></svg></span>
+        <b>Spores</b><span id="srTileLine">Prints, swabs and syringes</span>
+      </button>
       <button class="tile" data-act="cult" data-kind="AG">
         <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.6"/><circle cx="14.5" cy="14" r="2.2"/></svg></span>
         <b>Agar</b><span id="agTileLine">Plates from spores, clones or transfers</span>
@@ -60,6 +64,10 @@
         <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11.5a8.5 8.5 0 0 1 17 0z"/><path d="M9.5 11.5V18a2.5 2.5 0 0 0 5 0v-6.5"/></svg></span>
         <b>Substrate</b><span id="subTileLine">Grow bags, fruiting and harvests</span>
       </button>
+      <button class="tile" id="tileStrains" data-act="strains" hidden>
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6"/><path d="M18 9.2c0 4.8-6 3.8-11 7.8"/></svg></span>
+        <b>Strains</b><span id="strainTileLine">Each line from its source, yield by generation</span>
+      </button>
     </div>
 
     <!-- labels from every stage wait in the Print tab and print together -->
@@ -70,6 +78,16 @@
         <div><b>Print</b><span id="printTileLine">Labels waiting to print</span></div>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
       </a>
+    </div>
+
+    <!-- room readings (trial feature): the ESP sends a day average per room -->
+    <h2 class="sec" id="roomsSec" hidden>Rooms</h2>
+    <div class="tiles" id="roomsTiles" hidden>
+      <button class="tile wide" data-act="rooms">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4.5a2 2 0 0 1 4 0v9.8a4 4 0 1 1-4 0z"/><path d="M12 9v7.5"/></svg></span>
+        <div><b>Rooms</b><span id="roomTileLine">Temperature and humidity, day by day</span></div>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+      </button>
     </div>
 
     <div class="card list">
@@ -109,6 +127,9 @@
 
   <!-- Activity: entries from every phone, day by day (trial feature) -->
   <section class="view" id="v-activity"></section>
+  <!-- Rooms: day averages per room; Strains: culture lines (trial features) -->
+  <section class="view" id="v-rooms"></section>
+  <section class="view dash" id="v-strains"></section>
 
   <!-- Agar, liquid culture and spawn run: list, one batch, one plate / jar / bag, new batch -->
   <section class="view" id="v-cult"></section>
@@ -153,7 +174,7 @@
       <div class="muted" id="syncLine" style="margin-top:8px;font-weight:600"></div>
       <button class="btn line small" id="syncNow">Sync now</button>
     </div>
-    <div class="hint" style="text-align:center">MycoQR v15</div>
+    <div class="hint" style="text-align:center">MycoQR v16</div>
   </section>
 
   <!-- Settings -->
@@ -210,7 +231,7 @@
 
 <script src="vendor/jsQR.js"></script>
 <script src="defaults.js"></script>
-<script src="labelkit.js?v=15"></script>
-<script src="app.js?v=15"></script>
+<script src="labelkit.js?v=16"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

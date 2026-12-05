@@ -9,10 +9,12 @@
  *   First time only: Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone.
  *
  * Anyone holding the URL can add rows.
- * Tabs: "Grow Room" (one row per batch, added from the label page), "Agar", "LC" and "Spawn Run" (one row per
- * agar / liquid-culture / grain-spawn batch, added from the app) and "Entries" (one row per harvest / fruiting /
- * discard / culture progress sent from a phone). Deleted entries are removed again by their id.
- * An agar, LC or spawn batch deleted in the app loses its row and all its Entries rows; Grow Room batches are never deleted.
+ * Tabs: "Grow Room" (one row per batch, added from the label page), "Spores", "Agar", "LC" and "Spawn Run" (one row per
+ * spore lot / agar / liquid-culture / grain-spawn batch, added from the app), "Entries" (one row per harvest / fruiting /
+ * pinning / discard / contamination check / mix pH / culture progress sent from a phone) and "Rooms" (one row per room
+ * per day: the day's average temperature and humidity, sent by the room's ESP sensor or typed in on a phone).
+ * Deleted entries are removed again by their id.
+ * A spore, agar, LC or spawn batch deleted in the app loses its row and all its Entries rows; Grow Room batches are never deleted.
  */
 var TAB = 'Entries';
 var BATCH_TAB = 'Grow Room';   // the tab batches are written to (one row per batch)
@@ -28,21 +30,23 @@ function doPost(e) {
       return reply(kind ? addCulture(kind, data.batch) : addBatch(data.batch || {}));
     }
     if (data.action === 'deleteBatch') {
-      return reply(CULTURES[data.kind] ? deleteCulture(data.kind, data.batch) : { ok: false, error: 'only agar, LC and spawn batches can be deleted' });
+      return reply(CULTURES[data.kind] ? deleteCulture(data.kind, data.batch) : { ok: false, error: 'only spore, agar, LC and spawn batches can be deleted' });
     }
+    if (data.action === 'reading') return reply(addReading(data));   // a room's day average (ESP sensor or a phone)
     if (!data.entries) return reply({ ok: false, error: 'bad request' });
 
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var sh = ss.getSheetByName(TAB) || ss.insertSheet(TAB);
     if (sh.getLastRow() === 0) sh.appendRow(data.columns);
-    else {   // newer app versions append columns at the end; add their headers so rows line up
-      var have = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
-      if (data.columns.length > have.length) {
-        sh.getRange(1, have.length + 1, 1, data.columns.length - have.length).setValues([data.columns.slice(have.length)]);
-      }
-    }
+    // Values go to the column with their name, so a column added in the sheet never shifts them; a column the app sends
+    // that the tab does not have yet (newer app versions) gets its header at the right end.
+    var have = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+    var add = data.columns.map(String).filter(function (c) { return have.indexOf(c) < 0; });
+    if (add.length) { sh.getRange(1, have.length + 1, 1, add.length).setValues([add]); have = have.concat(add); }
+    var pos = data.columns.map(function (c) { return have.indexOf(String(c)); });
+    var idCol = have.indexOf('entry_id') + 1 || 1;
 
-    var ids = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(function (r) { return String(r[0]); }) : [];
+    var ids = sh.getLastRow() > 1 ? sh.getRange(2, idCol, sh.getLastRow() - 1, 1).getValues().map(function (r) { return String(r[0]); }) : [];
 
     data.entries.forEach(function (en) {
       var target = en.type === 'void' ? en.ref : en.id;
@@ -51,9 +55,13 @@ function doPost(e) {
         if (at >= 0) { sh.deleteRow(at + 2); ids.splice(at, 1); }
         return;
       }
-      var row = en.row.map(safe);
-      if (at >= 0) sh.getRange(at + 2, 1, 1, row.length).setValues([row]);   // resend or flush renumber
-      else { sh.appendRow(row); ids.push(String(en.id)); }
+      if (at >= 0) {   // resend or flush renumber: only the app's own cells are written, the sheet's other columns stay
+        en.row.forEach(function (v, i) { if (pos[i] >= 0) sh.getRange(at + 2, pos[i] + 1).setValue(safe(v)); });
+      } else {
+        var row = have.map(function () { return ''; });
+        en.row.forEach(function (v, i) { if (pos[i] >= 0) row[pos[i]] = safe(v); });
+        sh.appendRow(row); ids.push(String(en.id));
+      }
     });
     return reply({ ok: true });
   } catch (err) {
@@ -112,7 +120,7 @@ function dateOf(iso, plusDays) {
 function addBatch(b) {
   var id = String(b.batch || '').toUpperCase().trim();
   if (!/^[A-Z0-9][A-Z0-9-]*$/.test(id)) return { ok: false, error: 'bad batch id' };
-  if (/^(LC|SP|AG)-/.test(id)) return { ok: false, error: 'LC, SP and AG ids belong to cultures, not the Grow Room' };
+  if (/^(LC|SP|AG|SR)-/.test(id)) return { ok: false, error: 'LC, SP, AG and SR ids belong to cultures and spores, not the Grow Room' };
   var sh = batchSheet(), col = batchColumns(sh);
   if (!col.batch) return { ok: false, error: 'no Batch # column in ' + BATCH_TAB };
   var val = {
@@ -141,15 +149,18 @@ function firstFreeRow(sh, col) {
 
 // GET ?batch=ID -> is the batch registered, and what has been logged for its bags so far.
 // GET ?overview=1 -> every recent batch with what has been logged per bag (the app's Today board and Data stats).
-// GET ?agar=1 / ?lc=1 / ?spawn=1 -> every agar / LC / spawn batch with each unit's log.
+// GET ?spores=1 / ?agar=1 / ?lc=1 / ?spawn=1 -> every spore / agar / LC / spawn batch with each unit's log.
 // GET ?grow=1 -> every substrate batch, with its harvest totals (the label page's batch numbers and last batch).
+// GET ?rooms=1[&days=N] -> each room's daily readings for the last N days (120 if not given).
 function doGet(e) {
   try {
     if (e.parameter && e.parameter.overview) return reply(overview());
+    if (e.parameter && e.parameter.spores) return reply(cultureList('SR'));
     if (e.parameter && e.parameter.agar) return reply(cultureList('AG'));
     if (e.parameter && e.parameter.lc) return reply(cultureList('LC'));
     if (e.parameter && e.parameter.spawn) return reply(cultureList('SP'));
     if (e.parameter && e.parameter.grow) return reply(growList());
+    if (e.parameter && e.parameter.rooms) return reply(readingsList(Number(e.parameter.days) || 120));
     var id = String((e.parameter && e.parameter.batch) || '').toUpperCase().trim();
     if (!id) return reply({ ok: false, error: 'batch missing' });
     var kind = cultureKind(id);
@@ -164,42 +175,57 @@ function doGet(e) {
     }
     if (!batch) return reply({ ok: true, found: false });
 
-    return reply({ ok: true, found: true, batch: batch, bags: readEntries(id)[id] || {} });
+    var mix = {}, bags = readEntries(id, mix)[id] || {};
+    if (mix[id]) batch.mix = mix[id];
+    return reply({ ok: true, found: true, batch: batch, bags: bags });
   } catch (err) {
     return reply({ ok: false, error: String(err) });
   }
 }
 
-// Entries tab as {batch: {bag: {harvests: [], fruiting, discard}}}; one batch only when an id is given.
-// Each entry carries the name of the phone that sent it (device), for the app's activity list.
-function readEntries(id) {
+// Entries tab as {batch: {bag: {harvests: [], fruiting, pinning, discard, contam, checks: [], log: []}}}; one batch only when
+// an id is given. Each entry carries the name of the phone that sent it (device), for the app's activity list.
+// contam = the bag was found contaminated and kept to watch (type, how bad); checks = later looks at it, or at a bag at risk.
+// A row with no bag is about the whole batch: the pH of its substrate mix. mix (an object, optional) gets each batch's latest
+// one as {id, ts, ph, device}; those rows stay out of the bags.
+function readEntries(id, mix) {
   var all = {};
   var es = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TAB);
   if (!es || es.getLastRow() < 2) return all;
   var rows = es.getRange(1, 1, es.getLastRow(), es.getLastColumn()).getValues();
   var h = rows[0].map(String), c = {};
-  ['entry_id', 'timestamp', 'batch', 'bag', 'type', 'flush', 'grams', 'reason', 'note', 'child', 'ml', 'device'].forEach(function (k) { c[k] = h.indexOf(k); });
+  ['entry_id', 'timestamp', 'batch', 'bag', 'type', 'flush', 'grams', 'reason', 'note', 'child', 'ml', 'device', 'grade', 'level', 'ph']
+    .forEach(function (k) { c[k] = h.indexOf(k); });
   function get(x, k) { return c[k] >= 0 ? x[c[k]] : ''; }
   for (var i = 1; i < rows.length; i++) {
     var x = rows[i], bid = String(x[c.batch]).toUpperCase();
     if (!bid || (id && bid !== id)) continue;
-    var bags = all[bid] || (all[bid] = {});
-    var bag = String(x[c.bag]).toUpperCase();
+    var bag = String(x[c.bag]).toUpperCase(), eid = String(x[c.entry_id]);
     var ts = x[c.timestamp] instanceof Date ? x[c.timestamp].toISOString() : String(x[c.timestamp]);
-    var b = bags[bag] || (bags[bag] = { harvests: [], fruiting: null, discard: null, log: [] });
     var type = String(x[c.type]), device = String(get(x, 'device'));
-    if (cultureKind(bid)) {   // liquid culture / spawn: every entry, oldest first
-      b.log.push({ id: String(x[c.entry_id]), ts: ts, type: type, reason: String(get(x, 'reason')), note: String(get(x, 'note')),
+    if (!bag) {   // the whole batch: its mix pH, latest first
+      var ph = get(x, 'ph');
+      if (type === 'mix' && mix && ph !== '' && isFinite(Number(ph)) && (!mix[bid] || ts > mix[bid].ts)) mix[bid] = { id: eid, ts: ts, ph: Number(ph), device: device };
+      continue;
+    }
+    var bags = all[bid] || (all[bid] = {});
+    var b = bags[bag] || (bags[bag] = { harvests: [], fruiting: null, pinning: null, discard: null, contam: null, checks: [], log: [] });
+    if (cultureKind(bid)) {   // spores / agar / liquid culture / spawn: every entry, oldest first
+      b.log.push({ id: eid, ts: ts, type: type, reason: String(get(x, 'reason')), note: String(get(x, 'note')),
                    child: String(get(x, 'child')), ml: Number(get(x, 'ml')) || 0, grams: Number(get(x, 'grams')) || 0, device: device });
     }
-    if (type === 'harvest') b.harvests.push({ id: String(x[c.entry_id]), flush: Number(x[c.flush]) || 0, grams: Number(x[c.grams]) || 0, ts: ts, device: device });
-    else if (type === 'fruiting') b.fruiting = { id: String(x[c.entry_id]), ts: ts, device: device };
-    else if (type === 'discard') b.discard = { id: String(x[c.entry_id]), reason: String(x[c.reason]), note: String(x[c.note]), ts: ts, device: device };
+    if (type === 'harvest') b.harvests.push({ id: eid, flush: Number(x[c.flush]) || 0, grams: Number(x[c.grams]) || 0, grade: String(get(x, 'grade')), ts: ts, device: device });
+    else if (type === 'fruiting') b.fruiting = { id: eid, ts: ts, device: device };
+    else if (type === 'pinning') b.pinning = { id: eid, ts: ts, device: device };
+    else if (type === 'discard') b.discard = { id: eid, reason: String(x[c.reason]), note: String(x[c.note]), ts: ts, device: device };
+    else if (type === 'contam') { if (!b.contam || ts > b.contam.ts) b.contam = { id: eid, ts: ts, reason: String(get(x, 'reason')), level: String(get(x, 'level')), note: String(get(x, 'note')), device: device }; }
+    else if (type === 'check') b.checks.push({ id: eid, ts: ts, reason: String(get(x, 'reason')), note: String(get(x, 'note')), device: device });
   }
   Object.keys(all).forEach(function (k) {
     Object.keys(all[k]).forEach(function (g) {
       all[k][g].harvests.sort(function (a, b) { return a.flush - b.flush; });
       all[k][g].log.sort(function (a, b) { return a.ts < b.ts ? -1 : 1; });
+      all[k][g].checks.sort(function (a, b) { return a.ts < b.ts ? -1 : 1; });
     });
   });
   return all;
@@ -233,8 +259,8 @@ function overview() {
                   recipe: String(cell('recipe') || ''), weight: Number(cell('weight')) || 0 });
     });
   });
-  var entries = readEntries(), bags = {};
-  list.forEach(function (b) { if (entries[b.batch]) bags[b.batch] = entries[b.batch]; });
+  var mix = {}, entries = readEntries('', mix), bags = {};
+  list.forEach(function (b) { if (entries[b.batch]) bags[b.batch] = entries[b.batch]; if (mix[b.batch]) b.mix = mix[b.batch]; });
   return { ok: true, batches: list, bags: bags };
 }
 
@@ -268,11 +294,22 @@ function growList() {
   return { ok: true, batches: list };
 }
 
-// ---------- Cultures: agar (AG), liquid culture (LC) and spawn run (SP) ----------
-// One row per batch in the "Agar" / "LC" / "Spawn Run" tab. Like Grow Room: columns found by header text, only these
+// ---------- Cultures: spores (SR), agar (AG), liquid culture (LC) and spawn run (SP) ----------
+// One row per batch in the "Spores" / "Agar" / "LC" / "Spawn Run" tab. Like Grow Room: columns found by header text, only these
 // filled, nothing else touched; a brand-new tab gets the header row below. "Parent" is the plate, jar or bag
 // (or free text such as a supplier) the batch was made from - the app links them up as the lineage.
-var AG_TAB = 'Agar', LC_TAB = 'LC', SP_TAB = 'Spawn Run';
+// Spores: one row per lot of prints, swabs or syringes taken on one day ("From" is the bag they came from, or a supplier).
+var SR_TAB = 'Spores', AG_TAB = 'Agar', LC_TAB = 'LC', SP_TAB = 'Spawn Run';
+var SR_FIELDS = [
+  ['species', 'Species', ['species', 'speciesvariety', 'variety', 'strain']],
+  ['batch', 'Spore #', ['spore', 'sporeid', 'sporeno', 'batch', 'batchid', 'batchno', 'id']],
+  ['inoc', 'Date Taken', ['datetaken', 'taken', 'date', 'startdate', 'made']],
+  ['recipe', 'Type', ['type', 'sporetype', 'kind']],
+  ['bags', 'Count', ['count', 'items', 'units', 'number', 'qty']],
+  ['spawn', 'From', ['from', 'source', 'parent', 'takenfrom']],
+  ['stored', 'Kept In', ['keptin', 'stored', 'storage', 'where', 'location']],
+  ['notes', 'Notes', ['notes', 'note']]
+];
 var AG_FIELDS = [
   ['species', 'Species', ['species', 'speciesvariety', 'variety', 'strain']],
   ['batch', 'Batch #', ['batch', 'batchid', 'batchno', 'agarid', 'plateid', 'id']],
@@ -308,9 +345,10 @@ var SP_FIELDS = [
   ['weight', 'Grain per Bag (g)', ['grainperbagg', 'grainperbag', 'grainweightperbagg', 'grainweightperbag', 'grainweightg', 'grainweight', 'weightperbagg', 'weightg', 'weight']],
   ['notes', 'Notes', ['notes', 'note']]
 ];
-var CULTURES = { AG: { tab: AG_TAB, fields: AG_FIELDS }, LC: { tab: LC_TAB, fields: LC_FIELDS }, SP: { tab: SP_TAB, fields: SP_FIELDS } };
-// 'AG' / 'LC' / 'SP' for a culture id (AG-LM-26-A01, LC-KO-26-L01, SP-LM-26-S01-03), '' for a substrate batch
-function cultureKind(id) { var m = /^(AG|LC|SP)-/.exec(String(id || '').toUpperCase()); return m ? m[1] : ''; }
+var CULTURES = { SR: { tab: SR_TAB, fields: SR_FIELDS }, AG: { tab: AG_TAB, fields: AG_FIELDS }, LC: { tab: LC_TAB, fields: LC_FIELDS },
+                 SP: { tab: SP_TAB, fields: SP_FIELDS } };
+// 'SR' / 'AG' / 'LC' / 'SP' for a spore or culture id (SR-LM-26-R01, AG-LM-26-A01, LC-KO-26-L01, SP-LM-26-S01-03), '' for a substrate batch
+function cultureKind(id) { var m = /^(AG|LC|SP|SR)-/.exec(String(id || '').toUpperCase()); return m ? m[1] : ''; }
 function cultureSheet(kind) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   return ss.getSheetByName(CULTURES[kind].tab) || ss.insertSheet(CULTURES[kind].tab);
@@ -324,13 +362,13 @@ function addCulture(kind, b) {
     batch: id, species: safe(String(b.species || '').split('(')[0].trim()), inoc: dateOf(b.inoc),
     expected: dateOf(b.inoc, Number(b.days) || 0), recipe: safe(b.recipe || ''), volume: Number(b.volume) || '',
     weight: Number(b.weight) || '', bags: Number(b.bags) || '', spawn: safe(b.spawn || ''), gen: safe(b.gen || ''),
-    notes: safe(b.notes || '')
+    notes: safe(b.notes || ''), stored: safe(b.stored || '')
   };
   var at = findBatch(sh, id, col.batch), existed = at > 0;
   if (!existed) at = firstFreeRow(sh, col);
   Object.keys(val).forEach(function (k) {
     if (!col[k]) return;
-    if (k === 'notes' && existed && !val.notes) return;   // never blank a note typed in the sheet
+    if ((k === 'notes' || k === 'stored') && existed && !val[k]) return;   // never blank a note typed in the sheet
     sh.getRange(at, col[k]).setValue(val[k]);
   });
   return { ok: true, existed: existed, tab: C.tab, row: at };
@@ -342,7 +380,7 @@ function cultureRow(kind, col, r, id) {
   return { batch: id, kind: kind, species: String(cell('species')).trim(), inoc: isoText(inoc), days: days,
            recipe: String(cell('recipe') || ''), volume: Number(cell('volume')) || 0, weight: Number(cell('weight')) || 0,
            bags: Number(cell('bags')) || 0, spawn: String(cell('spawn') || ''), gen: String(cell('gen') || ''),
-           notes: String(cell('notes') || '') };
+           notes: String(cell('notes') || ''), stored: String(cell('stored') || '') };
 }
 function readCulture(kind, id) {
   var C = CULTURES[kind], sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(C.tab);
@@ -401,6 +439,67 @@ function cultureList(kind) {
 function batchSheet() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   return ss.getSheetByName(BATCH_TAB) || ss.insertSheet(BATCH_TAB);
+}
+
+// ---------- Rooms: one row per room per day ----------
+// A room's ESP sensor sends the day's average once a day (POST, JSON):
+//   {"app": "mycoqr", "action": "reading", "room": "Fruiting", "date": "2026-12-05", "temp": 21.4, "rh": 88,
+//    "co2": 900, "tmin": 19.8, "tmax": 23.1, "source": "esp-fruiting"}
+// Only app, action, room and one of temp / rh / co2 are needed. date = the day the average is for (yyyy-mm-dd); without it
+// the day the reading arrives (the script's time zone). A second reading for the same room and day updates that row.
+// A phone sends the same for a room with no sensor (source = the phone's name). Columns found by header text, as elsewhere.
+var ROOM_TAB = 'Rooms';
+var ROOM_FIELDS = [
+  ['date', 'Date', ['date', 'day']],
+  ['room', 'Room', ['room']],
+  ['temp', 'Temp (C)', ['tempc', 'temp', 'temperature', 'temperaturec', 'avgtemp', 'avgtempc']],
+  ['rh', 'Humidity (%)', ['humidity', 'rh', 'humidityrh', 'avghumidity']],
+  ['co2', 'CO2 (ppm)', ['co2ppm', 'co2']],
+  ['tmin', 'Temp Low (C)', ['templowc', 'templow', 'mintemp', 'tempmin', 'mintempc']],
+  ['tmax', 'Temp High (C)', ['temphighc', 'temphigh', 'maxtemp', 'tempmax', 'maxtempc']],
+  ['source', 'Source', ['source', 'device', 'sensor']],
+  ['at', 'Received', ['received', 'updated', 'receivedat']]
+];
+function addReading(r) {
+  var room = String(r.room || '').trim().slice(0, 40);
+  if (!room) return { ok: false, error: 'room missing' };
+  var date = /^\d{4}-\d{2}-\d{2}$/.test(String(r.date || '')) ? String(r.date) : Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  function n(v, lo, hi) { var x = Number(v); return v === '' || v == null || !isFinite(x) || x < lo || x > hi ? '' : Math.round(x * 10) / 10; }
+  var val = { date: dateOf(date), room: safe(room), temp: n(r.temp, -30, 70), rh: n(r.rh, 0, 100), co2: n(r.co2, 0, 50000),
+              tmin: n(r.tmin, -30, 70), tmax: n(r.tmax, -30, 70), source: safe(String(r.source || '').slice(0, 40)), at: new Date() };
+  if (val.temp === '' && val.rh === '' && val.co2 === '') return { ok: false, error: 'no temp, rh or co2' };
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(ROOM_TAB) || ss.insertSheet(ROOM_TAB);
+  var col = batchColumns(sh, ROOM_FIELDS);
+  if (!col.date || !col.room) return { ok: false, error: 'no Date or Room column in ' + ROOM_TAB };
+  var at = -1;
+  if (sh.getLastRow() >= 2) {
+    var rows = sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues();
+    for (var i = rows.length - 1; i >= 0 && at < 0; i--) {
+      if (isoText(rows[i][col.date - 1]) === date && String(rows[i][col.room - 1]).trim().toLowerCase() === room.toLowerCase()) at = i + 2;
+    }
+  }
+  var existed = at > 0;
+  if (!existed) at = Math.max(sh.getLastRow() + 1, 2);
+  Object.keys(val).forEach(function (k) { if (col[k] && (val[k] !== '' || !existed)) sh.getRange(at, col[k]).setValue(val[k]); });
+  return { ok: true, existed: existed, row: at, date: date, room: room };
+}
+// GET ?rooms=1 -> {ok, readings: [{date, room, temp, rh, co2, tmin, tmax, source}]}, oldest first. Read-only.
+function readingsList(days) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ROOM_TAB), list = [];
+  if (sh && sh.getLastRow() >= 2) {
+    var col = batchColumns(sh, ROOM_FIELDS), oldest = Utilities.formatDate(new Date(Date.now() - days * 86400000), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    if (col.date && col.room) {
+      sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues().forEach(function (r) {
+        function cell(k) { return col[k] ? r[col[k] - 1] : ''; }
+        function num(k) { var v = cell(k); return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); }
+        var date = isoText(cell('date')), room = String(cell('room')).trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !room || date < oldest) return;
+        list.push({ date: date, room: room, temp: num('temp'), rh: num('rh'), co2: num('co2'), tmin: num('tmin'), tmax: num('tmax'), source: String(cell('source') || '') });
+      });
+    }
+  }
+  list.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  return { ok: true, readings: list };
 }
 
 // The batch's details from a tab, or null if it is not there.
