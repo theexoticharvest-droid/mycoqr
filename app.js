@@ -2723,17 +2723,19 @@
     return { day0: day0, at: at, anchor: st.key };
   }
   function guideGet() { var g = window.MQGuide && (MQGuide.get(guideId) || MQGuide.list[0]); if (g) guideId = g.id; return g; }
+  // the Home tiles, two to a row: the species' picture, its name, its fruiting room and its first harvest
   function renderGuideTiles() {
     var el = $('#guideTiles'); if (!el || !window.MQGuide) return;
     el.innerHTML = MQGuide.list.map(function (g) {
-      return '<button class="tile wide" data-act="guide" data-g="' + esc(g.id) + '"><span class="ic art">' + MQGuide.art('tile') + '</span>' +
-        '<div><b>' + esc(g.name) + '</b><span>' + esc(g.tile) + '</span></div>' + ic('right') + '</button>';
+      var fr = g.glance.filter(function (x) { return x[0] === 'Fruiting room'; })[0], h1 = g.stages.filter(function (s) { return s.key === 'h1'; })[0];
+      return '<button class="tile" data-act="guide" data-g="' + esc(g.id) + '"><span class="ic art">' + MQGuide.art(g, 'tile') + '</span>' +
+        '<b>' + esc(g.name) + '</b><span>' + esc([fr ? 'Fruits at ' + fr[1] : '', h1 ? 'first harvest ~day ' + h1.day : ''].filter(Boolean).join(', ')) + '</span></button>';
     }).join('');
   }
   function renderGuide() {
     var g = guideGet(); if (!g) return;
     var h = backBtn('data-act="home"', 'Home') + pageHead(g.name, esc(g.aka) + ' · <i>' + esc(g.latin) + '</i>');
-    h += '<div class="card ghero">' + MQGuide.art('harvest1') + '<p>' + esc(g.intro) + '</p></div>';
+    h += '<div class="card ghero">' + MQGuide.art(g, g.hero || 'harvest1') + '<p>' + esc(g.intro) + '</p></div>';
     h += '<div class="card"><h2>At a glance</h2>' + dl(g.glance.map(function (x) { return [x[0], esc(x[1]), x[2]]; })) + '</div>';
     h += guidePlanCard(g);
     h += '<div class="card list"><div class="card-h"><h2>Stage by stage</h2></div><div class="rows">' + g.steps.map(function (x, i) {
@@ -2741,15 +2743,17 @@
     }).join('') + '</div></div>';
     var P = g.pick;
     h += '<div class="card"><h2>When to pick</h2><div class="gpick">' +
-      '<figure class="ok">' + MQGuide.art('ready') + '<figcaption>' + ic('check') + 'Pick now</figcaption></figure>' +
-      '<figure class="late">' + MQGuide.art('late') + '<figcaption>' + ic('x') + 'Too late</figcaption></figure></div>' +
-      '<ol class="gmarks"><li><span>1</span>' + esc(P.cap) + '</li><li><span>2</span>' + esc(P.stem) + '</li><li class="late">' + ic('x') + esc(P.late) + '</li></ol>' +
+      '<figure class="ok">' + MQGuide.art(g, 'ready') + '<figcaption>' + ic('check') + 'Pick now</figcaption></figure>' +
+      '<figure class="late">' + MQGuide.art(g, 'late') + '<figcaption>' + ic('x') + 'Too late</figcaption></figure></div>' +
+      '<ol class="gmarks">' + P.marks.map(function (m, i) { return '<li><span>' + (i + 1) + '</span>' + esc(m) + '</li>'; }).join('') +
+      '<li class="late">' + ic('x') + esc(P.late) + '</li></ol>' +
       '<div class="muted" style="margin-top:10px">' + esc(P.keep) + '</div></div>';
     h += '<div class="card list"><div class="card-h"><h2>What goes wrong</h2></div><div class="rows">' + g.problems.map(function (x) {
       return '<div class="r gstep"><span class="ic amber">' + ic('alert') + '</span><div class="main"><b>' + esc(x[0]) + '</b><div class="s">' + esc(x[1]) + '</div></div></div>';
     }).join('') + '</div></div>';
     h += '<div class="card"><h2>How long things keep</h2><table class="nums gkeep"><thead><tr><th></th><th>Room temp.</th><th>Cold</th></tr></thead><tbody>' +
-      g.keeps.map(function (x) { return '<tr><td>' + esc(x[0]) + '</td><td>' + esc(x[1] || '-') + '</td><td>' + esc(x[2] || '-') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+      g.keeps.map(function (x) { return '<tr><td>' + esc(x[0]) + '</td><td>' + esc(x[1] || '-') + '</td><td>' + esc(x[2] || '-') + '</td></tr>'; }).join('') + '</tbody></table>' +
+      (g.keepNote ? '<div class="muted" style="margin-top:10px">' + esc(g.keepNote) + '</div>' : '') + '</div>';
     h += '<div class="hint center" style="margin:4px 8px 0">' + esc(g.source) + '</div>';
     $('#v-guide').innerHTML = h;
   }
@@ -2773,7 +2777,7 @@
     h += '<ol class="gtl">' + S.map(function (s, i) {
       var d = P && P.at[s.key], nx = S[i + 1], anchor = P && P.anchor === s.key;
       return '<li class="gst' + (s.to ? ' ph-' + s.to : '') + (d && d <= today ? ' past' : '') + (P && i === cur && nx ? ' now' : '') + '">' +
-        '<div class="gimg">' + MQGuide.art(s.art) + (d && d <= today ? '<span class="gdone">' + ic('check') + '</span>' : '') + '</div>' +
+        '<div class="gimg">' + MQGuide.art(g, s.art) + (d && d <= today ? '<span class="gdone">' + ic('check') + '</span>' : '') + '</div>' +
         '<span class="gdot"></span>' +
         '<div class="gtx"><small>' + esc(gDayLabel(s.day)) + '</small><b>' + esc(s.title) + '</b>' + (s.sub ? '<span>' + esc(s.sub) + '</span>' : '') +
           '<div class="gwhen"><label class="gdate' + (d ? ' dated' : '') + (anchor ? ' anchor' : '') + '">' + ic(anchor ? 'pin' : 'cal') + '<span>' + esc(d ? gDay(d) : 'Set date') + '</span>' +
@@ -2782,12 +2786,14 @@
         (nx ? '<div class="ggap"><span>' + (P && i === cur ? 'day ' + dayGap(d, today) + ' of ' + (nx.day - s.day) : '~' + (nx.day - s.day) + ' days') +
           '</span></div>' : '') + '</li>';
     }).join('') + '</ol>';
-    var hd = P && P.at[g.hold.stage];
-    h += '<div class="ghold">' + ic('fridge') + '<div>' + esc(hd ?
-      'If the bags cannot go to fruiting on time: a fully colonised bag keeps about ' + g.hold.room + ' days at room temperature (open it by ' +
-        gDay(isoAdd(hd, g.hold.room)) + ') or about ' + g.hold.cold + ' days in the cold (by ' + gDay(isoAdd(hd, g.hold.cold)) + '). The harvests move back by the days it waits.' :
-      'A fully colonised bag can wait about ' + g.hold.room + ' days at room temperature, or about ' + g.hold.cold + ' days in the cold, before it is opened. ' +
-        'The harvests move back by the days it waits.') + '</div></div>';
+    // how long a bag ready to fruit can wait (hold.room 0: open it straight away, or keep it cold)
+    var H = g.hold, hd = P && P.at[H.stage], what = H.what || 'a fully colonised bag', txt2 = H.room ?
+      (hd ? 'If the bags cannot go to fruiting on time: ' + what + ' keeps about ' + H.room + ' days at room temperature (open it by ' +
+            gDay(isoAdd(hd, H.room)) + ') or about ' + H.cold + ' days in the cold (by ' + gDay(isoAdd(hd, H.cold)) + ').'
+          : cap(what) + ' can wait about ' + H.room + ' days at room temperature, or about ' + H.cold + ' days in the cold, before it is opened.') :
+      'Open ' + what + ' when it is ready: at room temperature it soon starts to pin inside the bag. If it has to wait, it keeps about ' +
+        H.cold + ' days in the cold' + (hd ? ' (until ' + gDay(isoAdd(hd, H.cold)) + ')' : '') + '.';
+    h += '<div class="ghold">' + ic('fridge') + '<div>' + esc(txt2 + ' The harvests move back by the days it waits.' + (H.note ? ' ' + H.note : '')) + '</div></div>';
     h += '<div class="glegend">' + Object.keys(g.phases).map(function (k) { return '<span class="ph-' + k + '"><i></i>' + esc(g.phases[k]) + '</span>'; }).join('') + '</div>';
     return h + '</div>';
   }

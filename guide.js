@@ -1,10 +1,28 @@
-/* MycoQR grow guides: what the team needs to know about each species (Home > Guide). Words and pictures only; app.js draws the
-   pages and works out the dates.
-   King Trumpet (2026-12-06): written for the farm from the King Oyster guide on mycoqr.com (read 2026-12-06) and the growing
-   guides and studies it cites. The stage days, the hold times and the storage times are that guide's. The pictures are drawn
-   for MycoQR (no photos copied), in a 120 x 120 box with the ground at y 113, so they line up side by side. */
+/* MycoQR grow guides: what the team needs to know about each species (Home > Guide), in the owner's order (2026-12-07). Words
+   and pictures only; app.js draws the pages and works out the dates.
+   Written for the farm from the growing guides on mycoqr.com (King Trumpet read 2026-12-06; Lion's Mane, Shiitake, Chestnut and
+   Reishi read 2026-12-07) and the guides and studies they cite. mycoqr.com has no Black Pearl guide: that one is from the growing
+   sheets of Field & Forest Products and North Spore (read 2026-12-07), on the king trumpet calendar. The stage days, hold times and
+   storage times are those sources'. The planners use these days, not the ones in Settings (owner 2026-12-07: "follow guide for
+   now, we'll change in future"). The pictures are drawn for MycoQR (no photos copied), in a 120 x 120 box with the ground at
+   y 113, so they line up side by side. */
 (function () {
   'use strict';
+
+  // Every guide has:
+  //   glance   [what, value, small line under it]
+  //   stages   the timeline. day = days from the day the substrate bags are inoculated (day 0); to = the phase of the stretch to the
+  //            next stage; art = its picture
+  //   hold     how long a bag that is ready to fruit can wait: room = days at room temperature (0 = open it straight away),
+  //            cold = days in the cold; what = what waits (a fully colonised bag unless said); note = one more line
+  //   steps    stage by stage [title, text]
+  //   pick     marks = what the markers 1 and 2 on the "pick now" picture show; late = the one left too long; keep = after picking
+  //   problems [problem, cause and fix]
+  //   keeps    how long things keep [what, room temperature, cold]; keepNote = a line under the table
+  var PHASES = { cult: 'Culture and spawn', inc: 'Incubation', fruit: 'Fruiting' };
+  function culture(day) { return { key: 'culture', day: day, title: 'Agar or LC jar', sub: 'started', art: 'culture', to: 'cult' }; }
+  function spawn(day) { return { key: 'spawn', day: day, title: 'Grain spawn', sub: 'inoculated from the culture', art: 'grain', to: 'cult' }; }
+  var BAGS = { key: 'bags', day: 0, title: 'Substrate bags', sub: 'inoculated with the grain spawn', art: 'block', to: 'inc' };
 
   var GUIDES = [{
     id: 'KO',
@@ -12,10 +30,8 @@
     aka: 'King oyster',
     latin: 'Pleurotus eryngii',
     species: 'King Oyster (P. Eryngii)',   // the name in defaults.js and on the labels
-    tile: 'Timeline, date planner, growing notes',
     intro: 'A thick, white, meaty stem under a small brown cap. Unlike the other oysters it grows upright from the top of the bag, ' +
            'each mushroom on its own stem, not in shelf-like clusters from the sides. King trumpet and king oyster are the same mushroom.',
-    // [what, value, small line under it]
     glance: [
       ['Incubation', '20–24 °C', 'while the bags colonise'],
       ['Fruiting room', '12–18 °C', 'it will not pin above 18 °C'],
@@ -26,19 +42,14 @@
       ['Substrate', 'Masters mix', 'hardwood sawdust and soy hulls, sterilised'],
       ['Harvests', '1–2 flushes', 'the second is not reliable']
     ],
-    // the timeline: day = days from the day the substrate bags are inoculated (day 0); to = the phase of the stretch to the next stage
     stages: [
-      { key: 'culture', day: -28, title: 'Agar or LC jar', sub: 'started', art: 'culture', to: 'cult' },
-      { key: 'spawn', day: -14, title: 'Grain spawn', sub: 'inoculated from the culture', art: 'grain', to: 'cult' },
-      { key: 'bags', day: 0, title: 'Substrate bags', sub: 'inoculated with the grain spawn', art: 'block', to: 'inc' },
+      culture(-28), spawn(-14), BAGS,
       { key: 'fruit', day: 14, title: 'Fully colonised', sub: 'send to fruiting, open the bag', art: 'colonised', to: 'fruit' },
       { key: 'h1', day: 28, title: 'First harvest', sub: '', art: 'harvest1', to: 'fruit' },
       { key: 'h2', day: 42, title: 'Second harvest', sub: 'if the bag flushes again', art: 'harvest2' }
     ],
-    phases: { cult: 'Culture and spawn', inc: 'Incubation', fruit: 'Fruiting' },
-    // a fully colonised bag can wait this many days before it is opened
+    phases: PHASES,
     hold: { stage: 'fruit', room: 30, cold: 60 },
-    // stage by stage: [title, text]
     steps: [
       ['Culture', 'Start an agar plate or LC jar from a clean culture about four weeks before the bags. A tissue clone keeps its parent\'s ' +
         'genetics; spores give new genetics every time, so germinate them on agar and pick one strain first. About 14 days to be ready for grain.'],
@@ -54,14 +65,11 @@
       ['Second harvest (about day 42)', 'About 14 days after the first, if it comes. It is not reliable, and many growers finish the bag ' +
         'after one flush to keep bacteria away.']
     ],
-    // when to pick: the markers 1 and 2 on the picture, and the one left too long
     pick: {
-      cap: 'Cap still rounded, its edge turned under: about 2.5–5 cm across.',
-      stem: 'Stem thick and firm. It can grow to about 20 cm.',
+      marks: ['Cap still rounded, its edge turned under: about 2.5–5 cm across.', 'Stem thick and firm. It can grow to about 20 cm.'],
       late: 'Cap gone flat, or its edge turning up.',
       keep: 'Fresh mushrooms keep about a week in the fridge, in a paper or perforated bag.'
     },
-    // what goes wrong: [problem, cause and fix]
     problems: [
       ['No pins', 'The room is above 18 °C, there is too much CO₂, or the bag is not fully colonised yet. A bag that is slow to pin can go in ' +
         'the fridge for 8 hours, still in its bag.'],
@@ -73,16 +81,316 @@
         'moving in the last days before picking.'],
       ['Spores in the room', 'King trumpets drop fewer spores than other oysters, but keep the fruiting room well ventilated.']
     ],
-    // how long things keep: [what, room temperature, cold]
-    keeps: [
-      ['Agar plates', '~30 days', '~90 days'],
-      ['Liquid culture', '~60 days', '~120 days'],
-      ['Grain spawn', '~30 days', '~60 days'],
-      ['Colonised bags', '~30 days', '~60 days'],
-      ['Fresh mushrooms', '', '~7 days']
-    ],
+    keeps: [['Agar plates', '~30 days', '~90 days'], ['Liquid culture', '~60 days', '~120 days'], ['Grain spawn', '~30 days', '~60 days'],
+            ['Colonised bags', '~30 days', '~60 days'], ['Fresh mushrooms', '', '~7 days']],
     source: 'From the King Oyster guide on mycoqr.com (read 6 Dec 2026) and the growing guides and studies it cites. The stage days ' +
             'and keeping times are that guide\'s: your own bags may run faster or slower with the strain and the rooms.'
+  }, {
+    id: 'BP',
+    name: 'Black Pearl King Trumpet',
+    aka: 'Black Pearl oyster, Black King',
+    latin: 'Pleurotus hybrid',
+    intro: 'A Japanese oyster hybrid, also sold as Black King or Shimofuri Hiratake. It grows in clusters like an oyster mushroom, but ' +
+           'on thick, meaty stems like a king trumpet, under grey-brown to nearly black caps that look marbled. It wants a cool room: ' +
+           'the cooler it is, the darker the caps.',
+    glance: [
+      ['Incubation', '20–24 °C', 'as for other oysters; never above 27 °C'],
+      ['Fruiting room', '12–18 °C', 'it fruits poorly in a warm room'],
+      ['Humidity', '85–95%', ''],
+      ['Fresh air', 'CO₂ 500–900 ppm', 'the air should never feel stale'],
+      ['Light', '10–12 hours a day', 'indirect, no sun on the bags'],
+      ['Substrate', 'As for king trumpet', 'supplemented hardwood sawdust, sterilised'],
+      ['Opening the bag', 'Cut the top off', 'leave about 15 cm of the sides standing'],
+      ['Harvests', '1–2 flushes', 'the second is not reliable']
+    ],
+    stages: [
+      culture(-28), spawn(-14), BAGS,
+      { key: 'fruit', day: 14, title: 'Fully colonised', sub: 'cut the top off, move to fruiting', art: 'colonised', to: 'fruit' },
+      { key: 'h1', day: 28, title: 'First harvest', sub: '', art: 'harvest1', to: 'fruit' },
+      { key: 'h2', day: 42, title: 'Second harvest', sub: 'if the bag flushes again', art: 'harvest2' }
+    ],
+    phases: PHASES,
+    hold: { stage: 'fruit', room: 0, cold: 14 },
+    steps: [
+      ['Culture', 'Start an agar plate or LC jar about four weeks before the bags, as for king trumpet. About 14 days to be ready for grain.'],
+      ['Grain spawn', 'Inoculate the grain from the plate or jar. About 14 days until it is fully colonised.'],
+      ['Substrate bags (day 0)', 'The same sterilised, supplemented sawdust as king trumpet. Incubate at 20–24 °C, never above 27 °C.'],
+      ['Colonising', 'About two weeks: Black Pearl grows fast, and a colonised bag soon starts to pin by itself, so open it on time. ' +
+        'If it has to wait, keep it in the cold, for up to about two weeks.'],
+      ['Fruiting', 'Move the bag to the cool fruiting room and cut the top off just above the filter patch, leaving about 15 cm of the ' +
+        'sides standing. That collar holds damp air over the block while the pins form, 7–12 days after opening. Keep the humidity at ' +
+        '85–95%, with 10–12 hours of indirect light and plenty of fresh air.'],
+      ['First harvest (about day 28)', '10–20 days after opening. Take the whole cluster at once.'],
+      ['Second harvest (about day 42)', 'Not reliable: one grower calls Black Pearl a one-flush mushroom, another gets two or three. To try ' +
+        'for one, rest the bag a few days, soak it overnight in clean water, drain it well and put it back in the fruiting room.']
+    ],
+    pick: {
+      marks: ['Caps opened out, but their edges still turned down.', 'Twist the whole cluster off at its base.'],
+      late: 'Edges turning up, and white spore dust on and around the mushrooms.',
+      keep: 'Into the fridge soon after picking, in a container that breathes, so they stay dry.'
+    },
+    problems: [
+      ['No pins', 'The room is too warm. Black Pearl needs a cool room, and in hot weather it may not fruit at all until the room is cooled.'],
+      ['Pins dry out and stop', 'The air is too dry. Raise the humidity, or mist the bags lightly every day.'],
+      ['Long stems, small caps', 'Too little light, or too much CO₂. Give more light and more fresh air.'],
+      ['Caps opening flat like a common oyster', 'A lot of fresh air opens the caps. A little less gives the thicker, king-like stems, ' +
+        'but too little stretches them.'],
+      ['Misshapen caps, slow growth', 'Not enough fresh air.'],
+      ['Pale caps', 'A warm room. Cooler rooms give darker, more marbled caps.'],
+      ['Bacteria or mould on the block', 'The surface is kept too wet. It should stay damp, not wet: mist the air rather than the block.']
+    ],
+    keeps: [['Colonised bags', 'open now', '~14 days']],
+    keepNote: 'There are no Black Pearl figures for plates, LC or grain spawn: go by king trumpet\'s.',
+    source: 'mycoqr.com has no Black Pearl guide. This one is from the Black Pearl growing sheets of Field & Forest Products and North ' +
+            'Spore (read 7 Dec 2026), which differ in places. The stage days follow the king trumpet calendar as a first guess: your ' +
+            'own bags will show the real days.'
+  }, {
+    id: 'LM',
+    name: 'Lion\'s Mane',
+    aka: 'Monkey head',
+    latin: 'Hericium erinaceus',
+    species: 'Lion\'s Mane (H. Erinaceus)',
+    intro: 'A round, white mushroom made of soft hanging spines, with no cap and no gills. It grows on sterilised, supplemented sawdust ' +
+           'and fruits from cuts in the side of the bag. It bruises easily, so handle it gently.',
+    glance: [
+      ['Incubation', '21–24 °C', 'in the dark'],
+      ['Fruiting room', '16–21 °C', 'a few degrees cooler than incubation'],
+      ['Humidity', '85–95%', '90–95% while pins form'],
+      ['Fresh air', 'CO₂ under 800 ppm', 'the freshest air of all the species'],
+      ['Light', '12 hours a day', ''],
+      ['Spawn rate', '3–5%', 'of the wet substrate weight'],
+      ['Substrate', 'Masters mix', 'hardwood sawdust and soy hulls, sterilised'],
+      ['Opening the bag', 'A cut or a small X', '7–15 cm, in the side of the bag'],
+      ['To start fruiting', 'A drop of 3–6 °C', 'for 3–6 days; no fridge, no soak'],
+      ['Harvests', '2–3 flushes', 'about 16 days apart']
+    ],
+    stages: [
+      culture(-32), spawn(-18), BAGS,
+      { key: 'fruit', day: 14, title: 'Fully colonised', sub: 'cut the side, move to fruiting', art: 'colonised', to: 'fruit' },
+      { key: 'h1', day: 28, title: 'First harvest', sub: '', art: 'harvest1', to: 'fruit' },
+      { key: 'h2', day: 44, title: 'Second harvest', sub: 'a third can follow', art: 'harvest2' }
+    ],
+    phases: PHASES,
+    hold: { stage: 'fruit', room: 30, cold: 60, note: 'If pins start inside a waiting bag, cut it open there.' },
+    steps: [
+      ['Culture', 'Start an agar plate or LC jar about a month before the bags. About 14 days to be ready for grain.'],
+      ['Grain spawn', 'Inoculate the grain from the plate or jar. About 18 days until it is fully colonised.'],
+      ['Substrate bags (day 0)', 'Masters mix, sterilised. Spawn at 3–5% of the wet weight. Incubate at 21–24 °C, in the dark.'],
+      ['Colonising', 'About 14 days. Lion\'s mane mycelium is thin and wispy, so a finished bag can look unfinished: check that it has ' +
+        'grown all through the substrate, not how white it is.'],
+      ['Fruiting', 'Cut the side of the bag: a straight cut 7–15 cm long, or a small X. Longer slits give bigger heads but dry the block ' +
+        'over later flushes. Move it to the fruiting room, a few degrees cooler than incubation, with fresh air, humidity and light: ' +
+        'that is the trigger, with no fridge and no soak. Move the air gently, never with a fan blowing on the fruit.'],
+      ['First harvest (about day 28)', 'When the spines have grown out and growth has slowed, while the head is still white all over.'],
+      ['Next harvests', 'About 16 days apart, the second about day 44. Clear what is left of the old head from the cut first. A bag gives ' +
+        '2–3 flushes worth picking, though many commercial growers pick only the first and start a new bag.']
+    ],
+    pick: {
+      marks: ['Spines grown out, about 6 mm long.', 'Still white all over, with no yellow.'],
+      late: 'Yellow or brown, and dropping white spore dust.',
+      keep: 'About 7 days in the fridge, in a container that lets moisture out. Pack it gently: it bruises.'
+    },
+    problems: [
+      ['Yellow or brown fruit', 'Dry air, or it was left too long. Yellow patches that look wet or slimy are the opposite: bacteria, ' +
+        'from air that is too wet or too still.'],
+      ['Lumpy head, short fuzzy spines', 'Too much CO₂. Give the room more fresh air.'],
+      ['A small, tight knot', 'A young head starts as a dense knot, so give it a few days. If it stays that way, the air is too dry.'],
+      ['Rot on the fruit', 'Water sitting on it, or a room kept too wet once it is growing. Mist the air, not the mushroom.'],
+      ['Fruit dries after more fresh air', 'Raise the humidity whenever you raise the fresh air.'],
+      ['No fruit at all', 'Check the fresh air first.']
+    ],
+    keeps: [['Agar plates', '~30 days', '~90 days'], ['Liquid culture', '~60 days', '~120 days'], ['Grain spawn', '~30 days', '~90 days'],
+            ['Colonised bags', '~30 days', '~60 days'], ['Fresh mushrooms', '', '~7 days']],
+    source: 'From the Lion\'s Mane guide on mycoqr.com (read 7 Dec 2026) and the growing guides it cites. The stage days and keeping ' +
+            'times are that guide\'s: your own bags may run faster or slower with the strain and the rooms.'
+  }, {
+    id: 'SH',
+    name: 'Shiitake',
+    aka: 'Black forest mushroom',
+    latin: 'Lentinula edodes',
+    intro: 'A brown cap on a short, tough stem, grown here on blocks of sterilised, supplemented sawdust rather than on logs. A white ' +
+           'block is not ready: it has to go bumpy and brown in its bag first, which takes about seven weeks. Strains are sold as cold, ' +
+           'warm or wide-range; these numbers suit a wide-range strain, so check the spawn maker\'s numbers too.',
+    glance: [
+      ['Incubation', '21–27 °C', 'while the bags colonise and brown'],
+      ['Fruiting room', '13–18 °C', ''],
+      ['Humidity', '60–85%', '95% or more while pins form'],
+      ['Fresh air', 'CO₂ under 1,000 ppm', ''],
+      ['Light', '12 hours a day', ''],
+      ['Spawn rate', '10–15%', 'of the wet substrate weight'],
+      ['Substrate', 'Hardwood pellets and wheat bran', 'gypsum optional; no conifer sawdust'],
+      ['Opening the bag', 'Take the block out', 'it fruits bare, from the top and sides'],
+      ['To start fruiting', 'A cold shock', '12–24 h in the fridge, or a 6–12 h cold soak'],
+      ['Harvests', '4–6 flushes', 'about 3 weeks apart, each smaller']
+    ],
+    stages: [
+      culture(-34), spawn(-20), BAGS,
+      { key: 'fruit', day: 50, title: 'Browned', sub: 'take it out of the bag to fruit', art: 'browned', to: 'fruit' },
+      { key: 'h1', day: 58, title: 'First harvest', sub: '', art: 'harvest1', to: 'fruit' },
+      { key: 'h2', day: 79, title: 'Second harvest', sub: 'then about every 3 weeks', art: 'harvest2' }
+    ],
+    phases: PHASES,
+    hold: { stage: 'fruit', room: 30, cold: 90, what: 'a browned block' },
+    steps: [
+      ['Culture', 'Start an agar plate or LC jar about five weeks before the bags. About 14 days to be ready for grain.'],
+      ['Grain spawn', 'Inoculate the grain from the plate or jar. About 20 days until it is fully colonised.'],
+      ['Substrate bags (day 0)', 'Hardwood pellets with wheat bran, gypsum optional, sterilised. Never conifer sawdust. Spawn at 10–15% of ' +
+        'the wet weight, far more than the other species. Shiitake is prone to green mould, so sterilise fully and keep the bags unpunctured.'],
+      ['Colonising and browning', 'About 50 days at 21–27 °C. The bag goes white, then bumpy (growers call it popcorning), then turns brown ' +
+        'from about week 5. The brown skin works like bark: it holds water in and keeps moulds out. Brown liquid in the bottom of the bag ' +
+        'is normal. Leave a hand\'s width between bags, and keep the room above 13 °C late in the run, or blocks fruit early instead of ' +
+        'browning and give far less.'],
+      ['Fruiting (about day 50)', 'Once at least three quarters of the block is brown and bumpy: opened early, it gives small, thin caps. ' +
+        'Take the block out of its bag. Most growers give a cold shock first, 12–24 hours in the fridge or a 6–12 hour soak in cold ' +
+        'water; soaking can raise the yield, and a fully brown block often fruits without either. Pins break through the brown skin ' +
+        '4–10 days later. A bare block dries fast: keep the air very humid while pins form, then a little drier.'],
+      ['First harvest (about day 58)', 'Cut each mushroom at the block with a knife. Twisting can tear the block and cost later flushes.'],
+      ['Next flushes', 'About every 3 weeks, the second about day 79. Rest the block, then soak it in cold water for 6–24 hours, weighed ' +
+        'down because a dry block floats. A soaked block feels heavier, and it gets lighter after every flush. Expect 4–6 flushes, each ' +
+        'smaller than the last.']
+    ],
+    pick: {
+      marks: ['Caps mostly open, the edges still curled under: the veil underneath is just stretching and tearing.',
+              'Cut the stem at the block with a knife.'],
+      late: 'Caps flat with the edges turning up, dropping white spores. They keep less well.',
+      keep: 'About 7 days in the fridge (1–3 °C is best), in a container that breathes. It keeps better than oyster or lion\'s mane.'
+    },
+    problems: [
+      ['Block will not brown, or browns in patches', 'In studies: light from the very first day, or none at all. Also bags packed touching ' +
+        'each other, or a cold spell late in the run.'],
+      ['Green mould', 'Incomplete sterilisation, a punctured bag, or heat: in a 27 °C room the middle of a bag can reach 35 °C. A block ' +
+        'that has not browned has no skin to keep mould out. Brown liquid is normal; mould growing in it is not.'],
+      ['No pins after the chill or soak', 'The block was not ready, or it is too dry. Then check the room: the right temperature, humidity ' +
+        'over 85% in the first days, and enough fresh air.'],
+      ['Small, thin caps', 'The block was opened before it browned.'],
+      ['Long stems, small caps', 'Too much CO₂, or too little light.'],
+      ['Leathery or cracked caps', 'Dry air, and the pins may stall. Some cracking is normal as caps mature, so check the room before ' +
+        'blaming the cracks.']
+    ],
+    keeps: [['Agar plates', '~60 days', '~120 days'], ['Liquid culture', '~60 days', '~120 days'], ['Grain spawn', '~30 days', '~60 days'],
+            ['Browned blocks', '~30 days', '~90 days'], ['Fresh mushrooms', '', '~7 days']],
+    source: 'From the Shiitake guide on mycoqr.com (read 7 Dec 2026) and the growing guides and studies it cites. The stage days and ' +
+            'keeping times are that guide\'s; other guides give 6 to 12 weeks for colonising and browning.'
+  }, {
+    id: 'CN',
+    name: 'Chestnut',
+    aka: 'Chestnut mushroom',
+    latin: 'Pholiota adiposa',
+    intro: 'Tight clusters of golden-brown, scaly caps on long stems, grown on wood. Not the brown button mushroom sold as "chestnut" ' +
+           'in the UK, which is a cremini, and not its cousin nameko. The bag turns orange as it finishes colonising: that is the sign ' +
+           'to fruit it.',
+    glance: [
+      ['Incubation', '20–25 °C', 'in the dark'],
+      ['Fruiting room', '12–19 °C', 'the cooler room starts the pins'],
+      ['Humidity', '95–98%', 'keep it steady'],
+      ['Fresh air', 'CO₂ under 3,000 ppm', ''],
+      ['Light', '12 hours a day', ''],
+      ['Spawn rate', '2–5%', 'of the wet substrate weight'],
+      ['Substrate', 'Masters mix', 'hardwood pellets and soy hulls, 50/50 or 60/40'],
+      ['Opening the bag', 'Top or side', 'side cuts fit more bags on a shelf'],
+      ['To start fruiting', 'Drop the temperature', 'by about 10 °C'],
+      ['Harvests', '1–2 flushes', 'the second is not sure']
+    ],
+    stages: [
+      culture(-34), spawn(-20), BAGS,
+      { key: 'fruit', day: 20, title: 'Fully colonised', sub: 'turned orange: open it to fruit', art: 'colonised', to: 'fruit' },
+      { key: 'h1', day: 27, title: 'First harvest', sub: '', art: 'harvest1', to: 'fruit' },
+      { key: 'h2', day: 41, title: 'Second harvest', sub: 'if the bag flushes again', art: 'harvest2' }
+    ],
+    phases: PHASES,
+    hold: { stage: 'fruit', room: 30, cold: 60 },
+    steps: [
+      ['Culture', 'Start an agar plate or LC jar about five weeks before the bags. About 14 days to be ready for grain.'],
+      ['Grain spawn', 'Inoculate the grain from the plate or jar. About 20 days until it is fully colonised.'],
+      ['Substrate bags (day 0)', 'Masters mix, 50/50 or 60/40 hardwood pellets and soy hulls, sterilised. Spawn at 2–5% of the wet weight. ' +
+        'Green mould is the main risk on a rich mix. Incubate at 20–25 °C, in the dark.'],
+      ['Colonising', 'About 20 days. Do not judge it by how white it is: the bag turns orange as it finishes, and that is the time to fruit it.'],
+      ['Fruiting', 'Open the top of the bag and fold it back, or cut the side: side cuts fit more bags on a shelf. If pins start under the ' +
+        'plastic, cut it open over them. Move it to the fruiting room, about 10 °C cooler: the drop starts the pins. Keep the air very ' +
+        'humid and steady, as young pins stall if it dries.'],
+      ['First harvest (about day 27)', 'About a week after opening, once the veil has broken. Twist the whole cluster off the block in one piece.'],
+      ['Second harvest (about day 41)', 'About 14 days later, if it comes: not every bag gives one.']
+    ],
+    pick: {
+      marks: ['Caps still cupped, the edges curled under, the veil just broken.', 'Take the whole cluster at its base.'],
+      late: 'Caps gone flat: they keep less well.',
+      keep: 'About 5 days in the fridge, in a container that breathes, not packed deep. The colour rubs off on paler mushrooms packed with it.'
+    },
+    problems: [
+      ['Long stems, small caps', 'Long stems are normal for chestnut. Long stems with small caps mean too much CO₂: give more fresh air.'],
+      ['Pins stall; dry or cracked caps', 'The air is too dry. Young pins stop growing when the humidity drops.'],
+      ['Green mould or bacteria', 'The room is too wet, or the mix has too much bran.'],
+      ['Slow pins', 'Chestnut can be slow to pin. Give the bag time before judging it.']
+    ],
+    keeps: [['Agar plates', '~30 days', '~90 days'], ['Liquid culture', '~60 days', '~120 days'], ['Grain spawn', '~45 days', '~60 days'],
+            ['Colonised bags', '~30 days', '~60 days'], ['Fresh mushrooms', '', '~5 days']],
+    source: 'From the Chestnut guide on mycoqr.com (read 7 Dec 2026) and the growing guides and studies it cites. The stage days and ' +
+            'keeping times are that guide\'s: your own bags may run faster or slower.'
+  }, {
+    id: 'GL',
+    name: 'Reishi',
+    aka: 'Lingzhi',
+    latin: 'Ganoderma lucidum',
+    species: 'Reishi (G. Lucidum)',
+    intro: 'A hard, woody shelf mushroom: a shiny red-brown cap with a pale growing rim and a white, finely pored underside. Fresh air ' +
+           'makes the flat shelf, the conk; still air heavy with CO₂ makes finger-like antlers instead. It is slow, about 80 days from ' +
+           'the bags to the first harvest, and is mostly sold dried.',
+    glance: [
+      ['Incubation', '20–26 °C', 'in the dark'],
+      ['Fruiting room', '21–27 °C', 'warmer than the other species'],
+      ['Humidity', '80–95%', 'some growers lower it as the conk hardens'],
+      ['Fresh air', 'CO₂ under 2,000 ppm', 'about 1,000 while the cap forms; more gives antlers'],
+      ['Light', '12 hours a day', 'it will not pin in the dark; no direct sun'],
+      ['Spawn rate', '3–5%', 'of the wet substrate weight'],
+      ['Substrate', 'Masters mix', 'oak is a favourite; more bran, more contamination'],
+      ['Opening the bag', 'Top or side', 'the top for tall growth, a side cut for shelves'],
+      ['Harvests', '1–2 flushes', 'the second about 120 days after the first']
+    ],
+    stages: [
+      culture(-34), spawn(-20), BAGS,
+      { key: 'fruit', day: 20, title: 'Fully colonised', sub: 'keep it closed until antlers form', art: 'antlers', to: 'fruit' },
+      { key: 'h1', day: 80, title: 'First harvest', sub: '', art: 'harvest1', to: 'fruit' },
+      { key: 'h2', day: 200, title: 'Second harvest', sub: 'if the bag gives one', art: 'harvest2' }
+    ],
+    phases: PHASES,
+    hold: { stage: 'fruit', room: 60, cold: 90, what: 'a colonised bag', note: 'At room temperature, antlers often start inside the bag as soon as it is colonised.' },
+    steps: [
+      ['Culture', 'Start an agar plate or LC jar about five weeks before the bags. About 14 days to be ready for grain.'],
+      ['Grain spawn', 'Inoculate the grain from the plate or jar. About 20 days until it is fully colonised.'],
+      ['Substrate bags (day 0)', 'Masters mix, sterilised; growers like oak. Spawn at 3–5% of the wet weight. More bran feeds it but raises ' +
+        'the risk of contamination. Incubate at 20–26 °C, in the dark.'],
+      ['Colonising', 'About 20 days.'],
+      ['Antlers first', 'Keep the bag closed until antlers form inside it: finger-like stalks reaching for air. Decide early, by the time ' +
+        'they are 5–8 cm tall: open the bag for conks, or keep it shut for antlers. Switching late gives misshapen mushrooms that are neither.'],
+      ['Fruiting the conks', 'Open the top of the bag for tall growth, or cut the side and fold the bag for shelf-like growth. Give fresh ' +
+        'air, about 1,000 ppm of CO₂ while the cap forms, and 12 hours of light at 21–27 °C: the antler tips flatten into caps. Keep the ' +
+        'air moving gently, and no direct sun.'],
+      ['First harvest (about day 80)', 'Twist the conk off at its base and trim off any substrate. Leave no stub on the block: stubs rot ' +
+        'and invite contamination before a second flush.'],
+      ['Second harvest (about day 200)', 'About 120 days after the first, on a bag that gives one: many growers get only one.'],
+      ['Drying', 'Slice the conks within a couple of hours of picking, about 6 mm thick: a dried conk is too hard to cut. Dry at 35–46 °C, ' +
+        'never above 50 °C, until a slice snaps cleanly, and store it sealed with a desiccant. Dried reishi weighs a little under half the ' +
+        'fresh weight, so weigh harvests fresh.']
+    ],
+    pick: {
+      marks: ['The white growing rim has shrunk to a thin line, or gone.', 'The cap evenly red-brown and still shiny.'],
+      late: 'Brown spore dust on the cap: a finger wiped across it comes away brown.',
+      keep: 'About 14 days fresh in the fridge, but most reishi is sliced and dried straight after picking.'
+    },
+    problems: [
+      ['Antlers stay antlers after opening', 'Too much CO₂. Cut the bag wide open across the top and move it into fresh air: caps form ' +
+        'over the next 2–3 weeks.'],
+      ['Dry, cracked or woody edges', 'The air is too dry, below about 80%. A cracked edge stops that cap growing for the flush.'],
+      ['Green or cobweb mould on the conk', 'Too wet, the air too still, or a room shared with other mushrooms. A small fan helps.'],
+      ['Mould after the bag is opened', 'Reishi is slow, so an opened bag is exposed for weeks. Less bran in the mix lowers the risk.'],
+      ['Pins that stop', 'Humidity below 80% while they form, a spike above 29 °C, or a bag opened before it finished colonising.'],
+      ['Nothing grows', 'Too dark: reishi needs light to pin.'],
+      ['Scorched edges', 'Direct sun on the growing edge.']
+    ],
+    keeps: [['Agar plates', '~30 days', '~90 days'], ['Liquid culture', '~60 days', '~120 days'], ['Grain spawn', '~45 days', '~90 days'],
+            ['Colonised bags', '~60 days', '~90 days'], ['Fresh conks', '', '~14 days']],
+    source: 'From the Reishi guide on mycoqr.com (read 7 Dec 2026) and the growing guides and studies it cites. The stage days and ' +
+            'keeping times are that guide\'s; growers differ widely on reishi, from one flush to three.'
   }];
 
   // ---------- pictures ----------
@@ -98,22 +406,38 @@
     };
   }
   function shadow(rx, cx) { return '<ellipse cx="' + (cx || 60) + '" cy="113" rx="' + rx + '" ry="3.6" fill="#1d2a1f" opacity=".13"/>'; }
-  function lin(id, x2, y2, stops) {
-    return '<linearGradient id="' + id + '" x1="0" y1="0" x2="' + x2 + '" y2="' + y2 + '">' + stops.map(function (s) {
-      return '<stop offset="' + s[0] + '" stop-color="' + s[1] + '"' + (s[2] != null ? ' stop-opacity="' + s[2] + '"' : '') + '/>';
-    }).join('') + '</linearGradient>';
+  function stops(list) {
+    return list.map(function (s) { return '<stop offset="' + s[0] + '" stop-color="' + s[1] + '"' + (s[2] != null ? ' stop-opacity="' + s[2] + '"' : '') + '/>'; }).join('');
+  }
+  function lin(id, x2, y2, list) { return '<linearGradient id="' + id + '" x1="0" y1="0" x2="' + x2 + '" y2="' + y2 + '">' + stops(list) + '</linearGradient>'; }
+  function rad(id, cx, cy, r, list) { return '<radialGradient id="' + id + '" cx="' + cx + '" cy="' + cy + '" r="' + r + '">' + stops(list) + '</radialGradient>'; }
+  function el(cx, cy, rx, ry, fill, more) {
+    return '<ellipse cx="' + r1(cx) + '" cy="' + r1(cy) + '" rx="' + r1(rx) + '" ry="' + r1(ry) + '" fill="' + fill + '"' + (more || '') + '/>';
+  }
+  // a numbered marker with a short line to what it points at
+  function mark(x, y, n, toX, toY) {
+    return '<path d="M' + toX + ' ' + toY + ' L' + x + ' ' + y + '" stroke="#1f6b3a" stroke-width="1.2"/><circle cx="' + toX + '" cy="' + toY + '" r="1.8" fill="#1f6b3a"/>' +
+      '<circle cx="' + x + '" cy="' + y + '" r="7" fill="#1f6b3a"/><text x="' + x + '" y="' + (y + 3.4) + '" text-anchor="middle" font-size="9.5" font-weight="700" ' +
+      'font-family="system-ui, sans-serif" fill="#ffffff">' + n + '</text>';
+  }
+  // fine dust (spores) over a box
+  function dust(seed, x0, x1, y0, y1, colour, n) {
+    var R = rng(seed), s = '';
+    for (var i = 0; i < (n || 26); i++) s += el(x0 + R() * (x1 - x0), y0 + R() * (y1 - y0), .45 + R() * .5, .35 + R() * .35, colour, ' opacity=".75"');
+    return s;
   }
 
-  // the filter-patch bag. Its contents fill the bag from y = top down; fill(id) draws them (clipped to the bag)
+  // the filter-patch bag. Its contents fill the bag from y = top down; fill(id) draws them (clipped to the bag); inside: what grows
+  // in the bag above them (seen through the plastic)
   var BAG = 'M34 19 L31 50 Q29.5 55 29.5 62 L29.5 104 Q29.5 110 35.5 110 L84.5 110 Q90.5 110 90.5 104 L90.5 62 Q90.5 55 89 50 L86 19 Z';
   function contents(top) {
     return 'M30.5 ' + (top + 4) + ' C40 ' + (top - 1) + ' 80 ' + (top - 1) + ' 89.5 ' + (top + 4) + ' L89.5 104 Q89.5 109 84.5 109 L35.5 109 Q30.5 109 30.5 104 Z';
   }
-  function bag(id, top, fill) {
+  function bag(id, top, fill, inside) {
     var s = '<defs>' + lin(id + 'p', 1, 0, [[0, '#ffffff', .55], [.18, '#ffffff', .12], [.8, '#ffffff', 0], [1, '#9fb1ba', .22]]) +
       '<clipPath id="' + id + 'c"><path d="' + contents(top) + '"/></clipPath></defs>' + shadow(33);
     s += '<path d="' + BAG + '" fill="#dbe4e8" fill-opacity=".38"/>';                      // the plastic behind
-    s += '<g clip-path="url(#' + id + 'c)">' + fill(id) + '</g>';                            // what is in the bag
+    s += '<g clip-path="url(#' + id + 'c)">' + fill(id) + '</g>' + (inside || '');           // what is in the bag
     s += '<path d="' + BAG + '" fill="url(#' + id + 'p)" stroke="#9fb0b8" stroke-width="1.1"/>';   // the plastic in front: sheen and edge
     // folds in the empty top of the bag
     s += '<g fill="none" stroke-linecap="round"><path d="M37 23 Q41 36 35 49 M83 23 Q79 36 85 49 M38 47 Q60 52 82 46" stroke="#ffffff" stroke-width="1.8" opacity=".9"/>' +
@@ -135,10 +459,73 @@
     }
     return s;
   }
+  // the white of a colonised block: soft, cotton-like patches and a few specks of the mix showing through
+  function cotton(seed, y0, aged) {
+    return scatter(seed, 95, y0, aged ? ['#e9dec5', '#eee6d4', '#e4d8bd'] : ['#eeeae1', '#f2efe8', '#e9e4d9'], [1.6, 3.4], [1.2, 2.4], true) +
+      scatter(seed + 1, 34, y0, aged ? ['#cfb68e', '#d9c4a0'] : ['#d9c8a9', '#e1d2b6'], [.35, .7]);
+  }
+  // fills for bag(): white all through; lion's mane's thin, wispy white over the brown mix; chestnut turning orange; shiitake browned
+  function white(seed) {
+    return function () { return '<rect x="28" y="50" width="64" height="62" fill="#f6f3eb"/>' + cotton(seed, 52) + '<rect x="78" y="50" width="14" height="62" fill="#c9bfa9" opacity=".16"/>'; };
+  }
+  function wispy(seed, aged, base) {
+    return function () {
+      return '<rect x="28" y="50" width="64" height="62" fill="' + (base || (aged ? '#e9dcc0' : '#efe6d3')) + '"/>' +
+        scatter(seed, 90, 50, ['#d2b386', '#c6a274'], [.35, .7]) +
+        scatter(seed + 1, 110, 51, ['#fbf8f1', '#f7f2e8'], [1.6, 3.2], [1.1, 2], true);
+    };
+  }
+  function amber(seed, y0) {
+    return scatter(seed, 70, y0, ['#f3ead8', '#f6efe2', '#ede1c8'], [1.6, 3.4], [1.2, 2.4], true) +
+      scatter(seed + 1, 75, y0, ['#efb46a', '#e9a150', '#f3c88d', '#e2924a'], [1.3, 3], [1, 2.1], true) +
+      scatter(seed + 2, 22, y0, ['#c9743a'], [.35, .7]);
+  }
+  function browned(seed) {
+    return function () {
+      return '<rect x="28" y="50" width="64" height="62" fill="#8a5229"/>' +
+        scatter(seed, 150, 50, ['#a3653a', '#74421f', '#b07445', '#93582d'], [1.3, 2.8], [1, 2.1], true) +
+        scatter(seed + 1, 40, 50, ['#cf9a66'], [.4, .8]) +
+        '<path d="M28 100 Q60 97.5 92 100 L92 112 L28 112 Z" fill="#5a2f12" opacity=".72"/>' +               // brown liquid in the bottom
+        '<path d="M30 100.6 Q60 98.4 90 100.6" fill="none" stroke="#b27a45" stroke-width=".7" opacity=".8"/>';
+    };
+  }
+  // a colonised block in its bag, its top cut off, for the harvest pictures: the plastic behind, the block, the mushrooms on top,
+  // then the plastic in front with its cut edge. o: aged (an older, yellower block), defs, face and top (colours), rim, tex (texture)
+  var FACE = 'M30.5 68 L89.5 68 L89.5 104 Q89.5 109 84.5 109 L35.5 109 Q30.5 109 30.5 104 Z';
+  function opened(id, o, mushrooms) {
+    var face = o.face || (o.aged ? '#f1e8d3' : '#f7f4ec'), topc = o.top || (o.aged ? '#f6efdd' : '#fcfaf5');
+    var s = '<defs>' + (o.defs || '') + lin(id + 'p', 1, 0, [[0, '#ffffff', .5], [.2, '#ffffff', .1], [.8, '#ffffff', 0], [1, '#9fb1ba', .22]]) +
+      lin(id + 'f', 1, 0, [[0, '#ffffff', 0], [.75, '#ffffff', 0], [1, '#b9ab90', .22]]) +
+      '<clipPath id="' + id + 'c"><path d="' + FACE + '"/></clipPath></defs>' + shadow(33);
+    s += '<path d="M29.5 60 L90.5 60 L90.5 104 Q90.5 110 84.5 110 L35.5 110 Q29.5 110 29.5 104 Z" fill="#dbe4e8" fill-opacity=".4"/>';   // plastic behind
+    s += '<path d="' + FACE + '" fill="' + face + '"/>';                                                                                  // block, front face
+    s += '<g clip-path="url(#' + id + 'c)">' + (o.tex || cotton(o.aged ? 71 : 17, 69, o.aged)) + '</g><path d="' + FACE + '" fill="url(#' + id + 'f)"/>';
+    s += '<ellipse cx="60" cy="68" rx="29.5" ry="4.6" fill="' + topc + '" stroke="' + (o.rim || '#e3dbc9') + '" stroke-width=".6"/>';     // block, top
+    s += mushrooms;
+    s += '<path d="M29.5 60 Q36 62.5 42 60.6 Q50 63 58 60.4 Q66 62.8 74 60.5 Q82 62.6 90.5 60 L90.5 104 Q90.5 110 84.5 110 L35.5 110 Q29.5 110 29.5 104 Z" ' +
+         'fill="url(#' + id + 'p)" stroke="#9fb0b8" stroke-width="1.1"/>';                                                                   // plastic in front, cut edge
+    s += '<path d="M33 66 Q32.8 86 33.2 104" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity=".75"/>';
+    return s;
+  }
+  // the fused base of a cluster
+  function knot(cx, cy, rx, fill, line) {
+    return '<path d="M' + r1(cx - rx) + ' ' + r1(cy + 1) + ' Q' + r1(cx - rx * .8) + ' ' + r1(cy - 4) + ' ' + r1(cx) + ' ' + r1(cy - 4.6) +
+      ' Q' + r1(cx + rx * .8) + ' ' + r1(cy - 4) + ' ' + r1(cx + rx) + ' ' + r1(cy + 1) + ' Z" fill="' + (fill || '#f3ecdf') + '" stroke="' + (line || '#d6c8af') + '" stroke-width=".6"/>';
+  }
 
-  // a king trumpet: stem from its base (bx, by) to the cap (tx, ty), stem width w, cap width cw and height ch.
-  // late: an old cap, flat with its edge turning up
-  function king(id, bx, by, tx, ty, w, cw, ch, late) {
+  // ---- king trumpet and Black Pearl: a stem from its base (bx, by) to the cap (tx, ty), stem width w, cap width cw and height ch.
+  // late: an old cap, flat with its edge turning up. p: the colours (Black Pearl's caps are dark and marbled)
+  var PAL = {
+    KO: { k: ['#7c5637', '#96693f', '#b48c62'], ks: '#6f5038', o: ['#c7ab8b', '#a78a6b'], os: '#8d7458' },
+    BP: { k: ['#25221f', '#3d3833', '#6b635b'], ks: '#1d1a18', o: ['#9b9188', '#7c736b'], os: '#5b534c', marble: true }
+  };
+  function kingDefs(id, p) {
+    p = p || PAL.KO;   // the stem; the cap, darker in the middle and paler to the rim; an old cap
+    return lin(id + 's', 1, 0, [[0, '#fffdf7'], [.55, '#f4ecdf'], [1, '#dccfb8']]) + rad(id + 'k', .5, .15, .95, [[0, p.k[0]], [.55, p.k[1]], [1, p.k[2]]]) +
+      lin(id + 'o', 0, 1, [[0, p.o[0]], [1, p.o[1]]]);
+  }
+  function king(id, bx, by, tx, ty, w, cw, ch, late, p) {
+    p = p || PAL.KO;
     // the stem swells a little below the middle, as king trumpet stems do
     var L = by - ty, wb = w * .98, wm = w * 1.22, lean = Math.atan2(tx - bx, L) * 180 / Math.PI;
     var stem = 'M' + r1(bx - wb / 2) + ' ' + by +
@@ -160,50 +547,223 @@
     if (late) {   // flat, wider, the edge up and wavy, paler
       c += '<path d="M' + r1(tx - cw / 2) + ' ' + r1(ty - ch * .55) + ' Q' + r1(tx - cw * .32) + ' ' + r1(ty - ch * .2) + ' ' + r1(tx - cw * .18) + ' ' + r1(ty - ch * .42) +
            ' Q' + r1(tx) + ' ' + r1(ty - ch * .62) + ' ' + r1(tx + cw * .2) + ' ' + r1(ty - ch * .4) + ' Q' + r1(tx + cw * .34) + ' ' + r1(ty - ch * .22) + ' ' + r1(tx + cw / 2) + ' ' + r1(ty - ch * .6) +
-           ' Q' + r1(tx + cw * .42) + ' ' + r1(ty + ch * .25) + ' ' + r1(tx) + ' ' + r1(ty + ch * .32) + ' Q' + r1(tx - cw * .42) + ' ' + r1(ty + ch * .25) + ' ' + r1(tx - cw / 2) + ' ' + r1(ty - ch * .55) + ' Z" fill="url(#' + id + 'o)" stroke="#8d7458" stroke-width=".8"/>';
+           ' Q' + r1(tx + cw * .42) + ' ' + r1(ty + ch * .25) + ' ' + r1(tx) + ' ' + r1(ty + ch * .32) + ' Q' + r1(tx - cw * .42) + ' ' + r1(ty + ch * .25) + ' ' + r1(tx - cw / 2) + ' ' + r1(ty - ch * .55) + ' Z" fill="url(#' + id + 'o)" stroke="' + p.os + '" stroke-width=".8"/>';
       c += '<path d="M' + r1(tx - cw * .4) + ' ' + r1(ty + ch * .05) + ' Q' + r1(tx) + ' ' + r1(ty + ch * .38) + ' ' + r1(tx + cw * .4) + ' ' + r1(ty + ch * .05) + '" fill="none" stroke="#e8dcc6" stroke-width="1.6" opacity=".9"/>';
     } else {      // a firm dome, its edge turned under
       c += '<path d="M' + r1(tx - cw / 2) + ' ' + r1(ty + 1.2) +
            ' C' + r1(tx - cw / 2) + ' ' + r1(ty - ch * .95) + ' ' + r1(tx - cw * .24) + ' ' + r1(ty - ch) + ' ' + r1(tx) + ' ' + r1(ty - ch) +
            ' C' + r1(tx + cw * .24) + ' ' + r1(ty - ch) + ' ' + r1(tx + cw / 2) + ' ' + r1(ty - ch * .95) + ' ' + r1(tx + cw / 2) + ' ' + r1(ty + 1.2) +
-           ' Q' + r1(tx) + ' ' + r1(ty + ch * .42) + ' ' + r1(tx - cw / 2) + ' ' + r1(ty + 1.2) + ' Z" fill="url(#' + id + 'k)" stroke="#6f5038" stroke-width=".7"/>';
+           ' Q' + r1(tx) + ' ' + r1(ty + ch * .42) + ' ' + r1(tx - cw / 2) + ' ' + r1(ty + 1.2) + ' Z" fill="url(#' + id + 'k)" stroke="' + p.ks + '" stroke-width=".7"/>';
+      if (p.marble) {   // Black Pearl: paler marbling on the dark cap
+        var R = rng(Math.round(tx * 31 + ty * 17));
+        for (var m = 0; m < 7; m++) c += el(tx + (R() - .5) * cw * .62, ty - ch * (.28 + R() * .46), cw * (.04 + R() * .05), ch * (.06 + R() * .06), '#a2988e', ' opacity=".3"');
+      }
       // the pale gills just under the rim, and a soft shine on the cap
       c += '<path d="M' + r1(tx - cw * .42) + ' ' + r1(ty + 1.6) + ' Q' + r1(tx) + ' ' + r1(ty + ch * .36) + ' ' + r1(tx + cw * .42) + ' ' + r1(ty + 1.6) + '" fill="none" stroke="#efe5d3" stroke-width="1.4" opacity=".85"/>';
-      c += '<ellipse cx="' + r1(tx - cw * .17) + '" cy="' + r1(ty - ch * .58) + '" rx="' + r1(cw * .17) + '" ry="' + r1(ch * .2) + '" fill="#ffffff" opacity=".28" transform="rotate(-14 ' + r1(tx - cw * .17) + ' ' + r1(ty - ch * .58) + ')"/>';
+      c += '<ellipse cx="' + r1(tx - cw * .17) + '" cy="' + r1(ty - ch * .58) + '" rx="' + r1(cw * .17) + '" ry="' + r1(ch * .2) + '" fill="#ffffff" opacity="' + (p.marble ? '.18' : '.28') + '" transform="rotate(-14 ' + r1(tx - cw * .17) + ' ' + r1(ty - ch * .58) + ')"/>';
     }
     return s + c + '</g>';
   }
-  function kingDefs(id) {
-    // the cap: darker in the middle, paler to the rim
-    return lin(id + 's', 1, 0, [[0, '#fffdf7'], [.55, '#f4ecdf'], [1, '#dccfb8']]) +
-      '<radialGradient id="' + id + 'k" cx=".5" cy=".15" r=".95"><stop offset="0" stop-color="#7c5637"/><stop offset=".55" stop-color="#96693f"/>' +
-      '<stop offset="1" stop-color="#b48c62"/></radialGradient>' +
-      lin(id + 'o', 0, 1, [[0, '#c7ab8b'], [1, '#a78a6b']]);
+
+  // ---- lion's mane: a soft round mass covered in hanging spines, longer towards the bottom. late: yellowed
+  function maneDefs(id, late) {
+    return rad(id + 'm', .42, .3, .75, late ? [[0, '#f7e7b8'], [.6, '#e8cb86'], [1, '#cfa760']] : [[0, '#ffffff'], [.6, '#f6f1e7'], [1, '#e2d8c5']]);
   }
-  // the white of a colonised block: soft, cotton-like patches and a few specks of the mix showing through
-  function cotton(seed, y0, aged) {
-    return scatter(seed, 95, y0, aged ? ['#e9dec5', '#eee6d4', '#e4d8bd'] : ['#eeeae1', '#f2efe8', '#e9e4d9'], [1.6, 3.4], [1.2, 2.4], true) +
-      scatter(seed + 1, 34, y0, aged ? ['#cfb68e', '#d9c4a0'] : ['#d9c8a9', '#e1d2b6'], [.35, .7]);
-  }
-  // a colonised block cut open at the top, for the harvest pictures: its plastic, the block, then the mushrooms on top
-  function block(id, aged, mushrooms) {
-    var face = aged ? '#f1e8d3' : '#f7f4ec', topc = aged ? '#f6efdd' : '#fcfaf5';
-    var FACE = 'M30.5 68 L89.5 68 L89.5 104 Q89.5 109 84.5 109 L35.5 109 Q30.5 109 30.5 104 Z';
-    var s = '<defs>' + kingDefs(id) + lin(id + 'p', 1, 0, [[0, '#ffffff', .5], [.2, '#ffffff', .1], [.8, '#ffffff', 0], [1, '#9fb1ba', .22]]) +
-      lin(id + 'f', 1, 0, [[0, '#ffffff', 0], [.75, '#ffffff', 0], [1, '#b9ab90', .22]]) +
-      '<clipPath id="' + id + 'c"><path d="' + FACE + '"/></clipPath></defs>' + shadow(33);
-    s += '<path d="M29.5 60 L90.5 60 L90.5 104 Q90.5 110 84.5 110 L35.5 110 Q29.5 110 29.5 104 Z" fill="#dbe4e8" fill-opacity=".4"/>';   // plastic behind
-    s += '<path d="' + FACE + '" fill="' + face + '"/>';                                                                                  // block, front face
-    s += '<g clip-path="url(#' + id + 'c)">' + cotton(aged ? 71 : 17, 69, aged) + '</g><path d="' + FACE + '" fill="url(#' + id + 'f)"/>';
-    s += '<ellipse cx="60" cy="68" rx="29.5" ry="4.6" fill="' + topc + '" stroke="#e3dbc9" stroke-width=".6"/>';                           // block, top
-    s += mushrooms;
-    s += '<path d="M29.5 60 Q36 62.5 42 60.6 Q50 63 58 60.4 Q66 62.8 74 60.5 Q82 62.6 90.5 60 L90.5 104 Q90.5 110 84.5 110 L35.5 110 Q29.5 110 29.5 104 Z" ' +
-         'fill="url(#' + id + 'p)" stroke="#9fb0b8" stroke-width="1.1"/>';                                                                   // plastic in front, cut edge
-    s += '<path d="M33 66 Q32.8 86 33.2 104" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity=".75"/>';
+  function mane(id, cx, cy, W, H, seed, late) {
+    var R = rng(seed), a = W / 2, b = H / 2, i, u, v, s = '';
+    var light = late ? ['#f2dc9f', '#ead08b', '#e0c27a'] : ['#ffffff', '#fbf8f1', '#f3eee4'];
+    var dark = late ? '#b48644' : '#d5cab7', fur = late ? '#c99f5a' : '#e2d9ca';
+    var s = el(cx, cy, a, b, 'url(#' + id + 'm)') + el(cx + a * .08, cy + b * .45, a * .82, b * .5, late ? '#b88c48' : '#cdbfa6', ' opacity=".22"');   // the shaded underside
+    // fine fur all over: short spines pointing down
+    var f = '';
+    for (i = 0; i < W * H / 8; i++) {
+      do { u = R() * 2 - 1; v = R() * 2 - 1; } while (u * u + v * v > .92);
+      f += 'M' + r1(cx + u * a) + ' ' + r1(cy + v * b) + ' l' + r1((R() - .5) * .5) + ' ' + r1(1.6 + R() * 2.2);
+    }
+    s += '<path d="' + f + '" fill="none" stroke="' + fur + '" stroke-width=".6" stroke-linecap="round"/>';
+    // spines over the whole head, longer the lower they start, the lower ones hanging over the upper ones; most with a darker edge
+    var sp = [];
+    for (i = 0; i < W * 2.2; i++) {
+      var dx = (R() * 2 - 1) * .95, edge = b * Math.sqrt(1 - dx * dx), t = R();   // t: 0 high on the head, 1 at its bottom edge
+      sp.push([cx + dx * a, cy - edge * .55 + t * edge * 1.45, H * (.06 + Math.pow(t, 1.5) * .36) * (.7 + R() * .5) * (1 - dx * dx * .4), dx, t]);
+    }
+    sp.sort(function (p, q) { return p[1] - q[1]; });
+    sp.forEach(function (p) {
+      var sway = (R() - .5) * (.6 + p[4]), w = .8 + R() * .7, c = light[Math.min(2, Math.floor(R() * 2.4 + (p[3] > .3 ? .8 : 0)))];
+      var d = 'M' + r1(p[0]) + ' ' + r1(p[1]) + ' Q' + r1(p[0] + sway * .3) + ' ' + r1(p[1] + p[2] * .6) + ' ' + r1(p[0] + sway) + ' ' + r1(p[1] + p[2]);
+      if (R() < .25 + p[4] * .5) s += '<path d="' + d + '" fill="none" stroke="' + dark + '" stroke-width="' + r1(w + .7) + '" stroke-linecap="round"/>';
+      s += '<path d="' + d + '" fill="none" stroke="' + c + '" stroke-width="' + r1(w) + '" stroke-linecap="round"/>';
+    });
+    if (late) for (var j = 0; j < 7; j++) s += el(cx + (R() - .5) * W * .7, cy + (R() - .3) * H * .6, 2 + R() * 3, 1.5 + R() * 2, '#9c6a2e', ' opacity=".25"');
     return s;
   }
+  // a lion's mane head in front of its bag, with a soft shadow behind it so it stands out from the white block
+  function maneOnBag(id, cx, cy, W, H, seed) { return el(cx + 1.5, cy + 3, W * .54, H * .52, '#5b4a2c', ' opacity=".24"') + mane(id, cx, cy, W, H, seed); }
+  // a cut in the side of a bag, pulled open a little
+  function slit(cx, y, hw) {
+    return '<path d="M' + (cx - hw) + ' ' + y + ' Q' + cx + ' ' + (y + 3.6) + ' ' + (cx + hw) + ' ' + y + ' Q' + cx + ' ' + (y - .9) + ' ' + (cx - hw) + ' ' + y +
+      ' Z" fill="#cfb994" stroke="#8b9ca4" stroke-width=".9" stroke-linejoin="round"/>';
+  }
 
-  var ART = {
+  // ---- shiitake: a short, firm stem from (bx, by) to the cap at (tx, ty); cap width cw and height ch.
+  // late: flat, its edge turned up, cracked
+  function shiiDefs(id) {
+    return rad(id + 'h', .45, .2, .9, [[0, '#5a3016'], [.55, '#7f4720'], [1, '#a86d3c']]) +
+      lin(id + 't', 1, 0, [[0, '#fbf4e6'], [.6, '#efe2c9'], [1, '#d8c19c']]) + lin(id + 'q', 0, 1, [[0, '#b37c4c'], [1, '#93603a']]) +
+      lin(id + 'bf', 1, 0, [[0, '#a2653a'], [.55, '#8a522b'], [1, '#6c3c1d']]);
+  }
+  function shii(id, bx, by, tx, ty, w, cw, ch, late, seed) {
+    var L = by - ty, lean = Math.atan2(tx - bx, L) * 180 / Math.PI, R = rng(seed);
+    var s = '<path d="M' + r1(bx - w * .55) + ' ' + r1(by) + ' C' + r1(bx - w * .5) + ' ' + r1(by - L * .45) + ' ' + r1(tx - w * .5) + ' ' + r1(ty + L * .35) + ' ' + r1(tx - w * .45) + ' ' + r1(ty) +
+      ' L' + r1(tx + w * .45) + ' ' + r1(ty) + ' C' + r1(tx + w * .5) + ' ' + r1(ty + L * .35) + ' ' + r1(bx + w * .5) + ' ' + r1(by - L * .45) + ' ' + r1(bx + w * .55) + ' ' + r1(by) +
+      ' Z" fill="url(#' + id + 't)" stroke="#cbb48f" stroke-width=".6"/>';
+    s += '<path d="M' + r1(tx - w * .1) + ' ' + r1(ty + 2) + ' Q' + r1((tx + bx) / 2) + ' ' + r1(ty + L * .5) + ' ' + r1(bx - w * .1) + ' ' + r1(by - 1.5) + '" fill="none" stroke="#e4d5b9" stroke-width=".7"/>';   // fibres
+    var c = '<g transform="rotate(' + r1(lean * .7) + ' ' + r1(tx) + ' ' + r1(ty) + ')">';
+    if (late) {
+      c += '<path d="M' + r1(tx - cw / 2) + ' ' + r1(ty - ch * .5) + ' Q' + r1(tx - cw * .3) + ' ' + r1(ty - ch * .05) + ' ' + r1(tx) + ' ' + r1(ty - ch * .22) +
+           ' Q' + r1(tx + cw * .3) + ' ' + r1(ty - ch * .05) + ' ' + r1(tx + cw / 2) + ' ' + r1(ty - ch * .5) +
+           ' Q' + r1(tx + cw * .46) + ' ' + r1(ty + ch * .32) + ' ' + r1(tx) + ' ' + r1(ty + ch * .36) + ' Q' + r1(tx - cw * .46) + ' ' + r1(ty + ch * .32) + ' ' + r1(tx - cw / 2) + ' ' + r1(ty - ch * .5) +
+           ' Z" fill="url(#' + id + 'q)" stroke="#6e4426" stroke-width=".7"/>';
+      c += '<path d="M' + r1(tx - cw * .44) + ' ' + r1(ty - ch * .22) + ' Q' + r1(tx) + ' ' + r1(ty + ch * .5) + ' ' + r1(tx + cw * .44) + ' ' + r1(ty - ch * .22) + '" fill="none" stroke="#eadcc4" stroke-width="1.6"/>';   // gills under the raised edge
+      var cr = '';
+      for (var k = 0; k < 6; k++) {   // cracks in the dry skin
+        var cx0 = tx + (R() - .5) * cw * .7, cy0 = ty - ch * (.05 + R() * .15);
+        cr += 'M' + r1(cx0) + ' ' + r1(cy0) + ' l' + r1((R() - .5) * 4) + ' ' + r1(-1 - R() * 2) + ' l' + r1((R() - .5) * 3) + ' ' + r1(-.5 - R() * 1.5);
+      }
+      c += '<path d="' + cr + '" fill="none" stroke="#e6cfae" stroke-width=".6" stroke-linecap="round"/>';
+    } else {
+      // a dome, its edge rolled under, flecked white towards the edge
+      c += '<path d="M' + r1(tx - cw / 2) + ' ' + r1(ty + ch * .1) + ' C' + r1(tx - cw * .5) + ' ' + r1(ty - ch * .8) + ' ' + r1(tx - cw * .25) + ' ' + r1(ty - ch) + ' ' + r1(tx) + ' ' + r1(ty - ch) +
+           ' C' + r1(tx + cw * .25) + ' ' + r1(ty - ch) + ' ' + r1(tx + cw * .5) + ' ' + r1(ty - ch * .8) + ' ' + r1(tx + cw / 2) + ' ' + r1(ty + ch * .1) +
+           ' Q' + r1(tx) + ' ' + r1(ty + ch * .38) + ' ' + r1(tx - cw / 2) + ' ' + r1(ty + ch * .1) + ' Z" fill="url(#' + id + 'h)" stroke="#4b2812" stroke-width=".7"/>';
+      c += '<path d="M' + r1(tx - cw * .48) + ' ' + r1(ty + ch * .07) + ' Q' + r1(tx) + ' ' + r1(ty + ch * .4) + ' ' + r1(tx + cw * .48) + ' ' + r1(ty + ch * .07) + '" fill="none" stroke="#bb8553" stroke-width="1.5" opacity=".9"/>';   // the rolled edge
+      for (var i = 0; i < 16; i++) {
+        var u = (R() - .5) * 1.7, v = .35 + R() * .5;
+        c += el(tx + u * cw * .42, ty - ch * (1 - v) + Math.abs(u) * ch * .15, .5 + R() * 1.1, .35 + R() * .5, '#f4e8d4', ' opacity=".85"');
+      }
+      c += el(tx - cw * .15, ty - ch * .62, cw * .16, ch * .16, '#ffffff', ' opacity=".18"');
+    }
+    return s + c + '</g>';
+  }
+  // bumps on a browned block's skin
+  function bumps(seed, x0, x1, y0, y1, n) {
+    var R = rng(seed), s = '';
+    for (var i = 0; i < n; i++) {
+      var x = x0 + R() * (x1 - x0), y = y0 + R() * (y1 - y0), r = 1.3 + R() * 2.3, lit = x < (x0 + x1) / 2;
+      s += el(x, y, r, r * .82, lit ? '#a96d40' : '#8d5530') + el(x - r * .28, y - r * .32, r * .42, r * .3, lit ? '#c48a58' : '#a66c40', ' opacity=".85"');
+    }
+    return s;
+  }
+  // a browned block out of its bag: a brown, bumpy, leathery skin. Needs shiiDefs
+  function bare(id, x0, x1, top, seed) {
+    var cx = (x0 + x1) / 2, rx = (x1 - x0) / 2;
+    var face = 'M' + x0 + ' ' + top + ' L' + x1 + ' ' + top + ' L' + x1 + ' 107 Q' + x1 + ' 111 ' + (x1 - 4) + ' 111 L' + (x0 + 4) + ' 111 Q' + x0 + ' 111 ' + x0 + ' 107 Z';
+    var s = '<defs><clipPath id="' + id + 'bc"><path d="' + face + '"/></clipPath></defs>' + shadow(rx + 3, cx) + '<path d="' + face + '" fill="url(#' + id + 'bf)"/>';
+    s += '<g clip-path="url(#' + id + 'bc)">' + bumps(seed, x0, x1, top, 111, 62) + '</g>';
+    s += el(cx, top, rx, rx * .15, '#9c6238', ' stroke="#74421f" stroke-width=".6"');
+    var R = rng(seed + 9);
+    for (var i = 0; i < 9; i++) s += el(cx + (R() - .5) * rx * 1.5, top + (R() - .5) * rx * .16, 1.2 + R() * 1.6, .6 + R() * .6, '#b47a48', ' opacity=".8"');
+    return s;
+  }
+  // the top of a browned block, for the pick pictures. Needs shiiDefs
+  function slab(id, seed) {
+    var face = 'M18 99 L102 99 L102 108 Q102 111 99 111 L21 111 Q18 111 18 108 Z';
+    return '<defs><clipPath id="' + id + 'bc"><path d="' + face + '"/></clipPath></defs>' + shadow(44) + '<path d="' + face + '" fill="url(#' + id + 'bf)"/>' +
+      '<g clip-path="url(#' + id + 'bc)">' + bumps(seed, 18, 102, 99, 111, 34) + '</g>' + el(60, 99, 42, 4, '#9c6238', ' stroke="#74421f" stroke-width=".6"');
+  }
+
+  // ---- chestnut: a long, slender stem with the ring left by the veil, and a small scaly cap, golden-brown and shiny.
+  // late: opened flat and paler
+  function chestDefs(id) {
+    return rad(id + 'n', .5, .2, .85, [[0, '#7a3812'], [.5, '#a5551c'], [1, '#d28a3b']]) +
+      lin(id + 'u', 1, 0, [[0, '#fbf2dc'], [.6, '#f0e0bc'], [1, '#d9c193']]) + lin(id + 'v', 0, 1, [[0, '#d39a55'], [1, '#b47a3c']]);
+  }
+  function chest(id, bx, by, tx, ty, w, cw, ch, late, seed) {
+    var L = by - ty, lean = Math.atan2(tx - bx, L) * 180 / Math.PI, R = rng(seed), mx = (bx + tx) / 2 + (R() - .5) * 3, my = ty + L * .5;
+    var s = '<path d="M' + r1(bx - w / 2) + ' ' + r1(by) + ' Q' + r1(mx - w / 2) + ' ' + r1(my) + ' ' + r1(tx - w * .42) + ' ' + r1(ty + 1) +
+      ' L' + r1(tx + w * .42) + ' ' + r1(ty + 1) + ' Q' + r1(mx + w / 2) + ' ' + r1(my) + ' ' + r1(bx + w / 2) + ' ' + r1(by) + ' Z" fill="url(#' + id + 'u)" stroke="#cdb385" stroke-width=".45"/>';
+    var ry = ty + Math.min(5, L * .22), rx = tx + (mx - tx) * .2;
+    s += '<path d="M' + r1(rx - w * .55) + ' ' + r1(ry) + ' Q' + r1(rx) + ' ' + r1(ry + 1.2) + ' ' + r1(rx + w * .55) + ' ' + r1(ry) + '" fill="none" stroke="#c4904e" stroke-width=".8"/>';
+    var c = '<g transform="rotate(' + r1(lean * .75) + ' ' + r1(tx) + ' ' + r1(ty) + ')">';
+    if (late) {
+      c += '<path d="M' + r1(tx - cw / 2) + ' ' + r1(ty - ch * .1) + ' Q' + r1(tx - cw * .25) + ' ' + r1(ty - ch * .55) + ' ' + r1(tx) + ' ' + r1(ty - ch * .6) +
+           ' Q' + r1(tx + cw * .25) + ' ' + r1(ty - ch * .55) + ' ' + r1(tx + cw / 2) + ' ' + r1(ty - ch * .1) +
+           ' Q' + r1(tx + cw * .25) + ' ' + r1(ty + ch * .35) + ' ' + r1(tx) + ' ' + r1(ty + ch * .2) + ' Q' + r1(tx - cw * .25) + ' ' + r1(ty + ch * .35) + ' ' + r1(tx - cw / 2) + ' ' + r1(ty - ch * .1) +
+           ' Z" fill="url(#' + id + 'v)" stroke="#8a5424" stroke-width=".6"/>';
+      c += '<path d="M' + r1(tx - cw * .42) + ' ' + r1(ty) + ' Q' + r1(tx) + ' ' + r1(ty + ch * .4) + ' ' + r1(tx + cw * .42) + ' ' + r1(ty) + '" fill="none" stroke="#ead4a8" stroke-width="1.1"/>';
+    } else {
+      c += '<path d="M' + r1(tx - cw / 2) + ' ' + r1(ty + ch * .15) + ' C' + r1(tx - cw / 2) + ' ' + r1(ty - ch * .85) + ' ' + r1(tx - cw * .24) + ' ' + r1(ty - ch) + ' ' + r1(tx) + ' ' + r1(ty - ch) +
+           ' C' + r1(tx + cw * .24) + ' ' + r1(ty - ch) + ' ' + r1(tx + cw / 2) + ' ' + r1(ty - ch * .85) + ' ' + r1(tx + cw / 2) + ' ' + r1(ty + ch * .15) +
+           ' Q' + r1(tx) + ' ' + r1(ty + ch * .45) + ' ' + r1(tx - cw / 2) + ' ' + r1(ty + ch * .15) + ' Z" fill="url(#' + id + 'n)" stroke="#6b300f" stroke-width=".55"/>';
+      for (var i = 0; i < 8; i++) {   // the scales
+        var u = (R() - .5) * 1.5, sx = tx + u * cw * .38, sy = ty - ch * (.7 - R() * .45) + Math.abs(u) * ch * .12, sz = cw * .045;
+        c += '<path d="M' + r1(sx - sz) + ' ' + r1(sy) + ' L' + r1(sx + sz) + ' ' + r1(sy) + ' L' + r1(sx + u * .3) + ' ' + r1(sy + sz * 1.6) + ' Z" fill="#5a260b" opacity=".7"/>';
+      }
+      c += el(tx - cw * .15, ty - ch * .6, cw * .15, ch * .14, '#fff3d6', ' opacity=".5"');   // a wet shine
+    }
+    return s + c + '</g>';
+  }
+  // a chestnut cluster from one base at (x, y): each [dx, dy to the cap, stem width, cap width, cap height], scaled by k
+  var CN_BAG = [[-16, -27, 3.4, 13, 6], [17, -29, 3.4, 13, 6], [0, -38, 3.8, 15, 6.5], [-10, -21, 3.2, 12, 5.5], [11, -20, 3.2, 12, 5.5],
+                [-23, -13, 3, 11, 5], [24, -14, 3, 11, 5], [1, -11, 3, 11, 5]];
+  var CN_FEW = [[-12, -37, 3.4, 14, 6.5], [13, -39, 3.4, 14, 6.5], [0, -49, 3.6, 15, 7], [-22, -25, 3.2, 13, 6], [22, -27, 3.2, 13, 6]];
+  function chestCluster(id, x, y, k, late, list) {
+    return list.map(function (m, i) {
+      return chest(id, x + m[0] * .3 * k, y, x + m[0] * k, y + m[1] * k, m[2] * k, m[3] * k * (late ? 1.35 : 1), m[4] * k, late, 20 + i);
+    }).join('') + knot(x, y, 8 * k, '#f2e5c8', '#d4bb8a');
+  }
+
+  // ---- reishi: a conk on its stem. The stem from (sx, sy) up under the cap; the cap's top centred at (cx, cy), rw wide and rh deep.
+  // rim: the width of the pale growing edge (0 = gone); dust: brown spores over it
+  function conkDefs(id) {
+    return rad(id + 'g', .5, .02, 1.05, [[0, '#3c0e08'], [.38, '#6a1c0f'], [.72, '#963316'], [1, '#bb5a26']]) +
+      lin(id + 'e', 0, 1, [[0, '#fbf3d9'], [1, '#ecd9a6']]) + lin(id + 'w', 1, 0, [[0, '#6e2010'], [.45, '#9a3a1b'], [1, '#55170c']]);
+  }
+  // the cap seen from the front and a little above: kidney-shaped, with a notch at the back where the stem joins
+  function kidney(cx, cy, rw, rh) {
+    return 'M' + r1(cx - rw) + ' ' + r1(cy) +
+      ' C' + r1(cx - rw) + ' ' + r1(cy - rh * 1.12) + ' ' + r1(cx - rw * .35) + ' ' + r1(cy - rh * 1.08) + ' ' + r1(cx - rw * .12) + ' ' + r1(cy - rh * .94) +
+      ' Q' + r1(cx) + ' ' + r1(cy - rh * .84) + ' ' + r1(cx + rw * .12) + ' ' + r1(cy - rh * .94) +
+      ' C' + r1(cx + rw * .35) + ' ' + r1(cy - rh * 1.08) + ' ' + r1(cx + rw) + ' ' + r1(cy - rh * 1.12) + ' ' + r1(cx + rw) + ' ' + r1(cy) +
+      ' C' + r1(cx + rw) + ' ' + r1(cy + rh * 1.3) + ' ' + r1(cx - rw) + ' ' + r1(cy + rh * 1.3) + ' ' + r1(cx - rw) + ' ' + r1(cy) + ' Z';
+  }
+  function conk(id, sx, sy, cx, cy, rw, rh, rim, dusty, seed) {
+    var z = id + 'z' + seed, sw = Math.max(3, rw * .12), mid = sy - (sy - cy) * .5;
+    var s = '<path d="M' + r1(sx - sw) + ' ' + r1(sy) + ' C' + r1(sx - sw * 1.1) + ' ' + r1(mid) + ' ' + r1(cx - sw) + ' ' + r1(cy + rh * .5) + ' ' + r1(cx - sw * .9) + ' ' + r1(cy - rh * .2) +
+      ' L' + r1(cx + sw * .9) + ' ' + r1(cy - rh * .2) + ' C' + r1(cx + sw) + ' ' + r1(cy + rh * .5) + ' ' + r1(sx + sw * 1.1) + ' ' + r1(mid) + ' ' + r1(sx + sw) + ' ' + r1(sy) +
+      ' Z" fill="url(#' + id + 'w)"/>';
+    s += '<path d="M' + r1(sx - sw * .45) + ' ' + r1(sy - 1.5) + ' C' + r1(sx - sw * .5) + ' ' + r1(mid) + ' ' + r1(cx - sw * .45) + ' ' + r1(cy + rh * .6) + ' ' + r1(cx - sw * .4) + ' ' + r1(cy + rh) +
+      '" fill="none" stroke="#d07a4c" stroke-width=".9" opacity=".55"/>';                                    // the stem's shine
+    s += '<path d="' + kidney(cx, cy + Math.max(1.6, rh * .2), rw * .985, rh) + '" fill="#efe6d3" stroke="#cfc1a2" stroke-width=".5"/>';   // the white underside
+    var inner = rim ? kidney(cx, cy - rim * .25, rw - rim, rh - rim * .5) : kidney(cx, cy, rw, rh);
+    if (rim) s += '<path d="' + kidney(cx, cy, rw, rh) + '" fill="url(#' + id + 'e)" stroke="#d6bd88" stroke-width=".5"/>';          // the growing rim
+    s += '<defs><clipPath id="' + z + '"><path d="' + inner + '"/></clipPath></defs>';
+    s += '<path d="' + inner + '" fill="url(#' + id + 'g)"' + (rim ? '' : ' stroke="#4a140b" stroke-width=".55"') + '/>';
+    var zs = '';   // growth zones: rings round the back of the cap
+    [.32, .52, .72, .9].forEach(function (k) {
+      var rx = rw * k, ry = rh * k * 1.25, y = cy - rh * .62;
+      zs += 'M' + r1(cx - rx) + ' ' + r1(y) + ' A' + r1(rx) + ' ' + r1(ry) + ' 0 0 0 ' + r1(cx + rx) + ' ' + r1(y);
+    });
+    s += '<g clip-path="url(#' + z + ')"><path d="' + zs + '" fill="none" stroke="#2e0a05" stroke-width=".7" opacity=".3"/>';
+    if (dusty) s += '<path d="' + inner + '" fill="#8b5a3c" opacity=".55"/>' + dust(seed + 50, cx - rw, cx + rw, cy - rh * 1.1, cy + rh, '#6e3f26', 60);
+    else s += el(cx - rw * .28, cy - rh * .35, rw * .26, rh * .22, '#ffffff', ' opacity=".26"') + el(cx - rw * .32, cy - rh * .4, rw * .1, rh * .08, '#ffffff', ' opacity=".45"');
+    return s + '</g>';
+  }
+  // reishi antlers: red-brown fingers reaching up for air, pale where they grow, with one short branch
+  function antler(x, y, h, lean, seed) {
+    var R = rng(seed), tx = x + lean, ty = y - h, mx = x + lean * .3 + (R() - .5) * 3, my = y - h * .5;
+    var t = 'M' + x + ' ' + y + ' Q' + r1(mx) + ' ' + r1(my) + ' ' + r1(tx) + ' ' + r1(ty);
+    var side = R() > .5 ? 1 : -1, bx = .25 * x + .5 * mx + .25 * tx, by = .25 * y + .5 * my + .25 * ty, ex = bx + side * (4 + R() * 3), ey = by - h * .3;
+    var b = 'M' + r1(bx) + ' ' + r1(by) + ' Q' + r1(bx + side * 1.5) + ' ' + r1(by - h * .15) + ' ' + r1(ex) + ' ' + r1(ey);
+    return '<path d="' + t + '" fill="none" stroke="#7e2914" stroke-width="4.6" stroke-linecap="round"/>' +
+      '<path d="' + b + '" fill="none" stroke="#7e2914" stroke-width="3.4" stroke-linecap="round"/>' +
+      '<path d="' + t + '" fill="none" stroke="#c0592f" stroke-width="1.2" stroke-linecap="round" opacity=".55" transform="translate(-1 0)"/>' +
+      '<circle cx="' + r1(tx) + '" cy="' + r1(ty) + '" r="2.6" fill="#f5e3a9"/><circle cx="' + r1(ex) + '" cy="' + r1(ey) + '" r="2" fill="#f5e3a9"/>' +
+      '<circle cx="' + r1(tx - .6) + '" cy="' + r1(ty - .7) + '" r="1" fill="#fffbea"/>';
+  }
+
+  // ---------- the pictures by name: the same for every species, then each species' own ----------
+  var SHARED = {
     // an agar plate grown out, and an LC jar with its cloud of mycelium
     culture: function (id) {
       var s = '<defs>' + lin(id + 'g', 1, 0, [[0, '#ffffff', .65], [.25, '#ffffff', .15], [.85, '#ffffff', .05], [1, '#9fb1ba', .3]]) +
@@ -254,45 +814,129 @@
       });
     },
     // fully colonised: white all through
-    colonised: function (id) {
-      return bag(id, 56, function () {
-        return '<rect x="28" y="50" width="64" height="62" fill="#f6f3eb"/>' + cotton(31, 52) +
-          '<rect x="78" y="50" width="14" height="62" fill="#c9bfa9" opacity=".16"/>';
-      });
+    colonised: function (id) { return bag(id, 56, white(31)); }
+  };
+
+  var B = PAL.BP;
+  var ART = {
+    KO: {
+      // the first flush: five firm king trumpets on the block
+      harvest1: function (id) {
+        return opened(id, { defs: kingDefs(id) },
+          king(id, 49, 67, 47, 37, 8, 12.5, 6) + king(id, 71, 67, 73, 39, 8.5, 13, 6) +
+          king(id, 41, 70, 35, 43, 10, 15, 7) + king(id, 79, 70, 85, 41, 10, 15, 7) + king(id, 60, 71, 60, 29, 12, 18, 8));
+      },
+      // the second flush: fewer and smaller, on an older block
+      harvest2: function (id) {
+        return opened(id, { aged: true, defs: kingDefs(id) },
+          '<ellipse cx="51" cy="67.4" rx="3.4" ry="1.1" fill="#d9c7a2"/><ellipse cx="70" cy="68.4" rx="3" ry="1" fill="#d9c7a2"/>' +
+          king(id, 46, 69, 43, 46, 9, 13, 6) + king(id, 77, 69, 80, 49, 8, 12, 5.5) + king(id, 62, 70, 63, 39, 10.5, 15, 7));
+      },
+      // When to pick: one at the right time, with markers 1 (cap) and 2 (stem), and one left too long
+      ready: function (id) {
+        return '<defs>' + kingDefs(id) + '</defs>' + shadow(18) + king(id, 60, 111, 60, 44, 20, 32, 14) + mark(88, 34, '1', 75, 40) + mark(90, 80, '2', 71, 80);
+      },
+      late: function (id) { return '<defs>' + kingDefs(id) + '</defs>' + shadow(18) + king(id, 60, 111, 60, 52, 18, 46, 13, true); },
+      // the Home tile: two king trumpets
+      tile: function (id) { return '<defs>' + kingDefs(id) + '</defs>' + king(id, 44, 108, 40, 52, 17, 26, 12) + king(id, 70, 110, 74, 34, 21, 32, 15); }
     },
-    // the first flush: five firm king trumpets on the block
-    harvest1: function (id) {
-      return block(id, false,
-        king(id, 49, 67, 47, 37, 8, 12.5, 6) + king(id, 71, 67, 73, 39, 8.5, 13, 6) +
-        king(id, 41, 70, 35, 43, 10, 15, 7) + king(id, 79, 70, 85, 41, 10, 15, 7) + king(id, 60, 71, 60, 29, 12, 18, 8));
+    BP: {
+      // a cluster of dark caps on thick white stems, all from one base
+      harvest1: function (id) {
+        return opened(id, { defs: kingDefs(id, B) },
+          king(id, 57, 70, 40, 46, 6.5, 22, 7, false, B) + king(id, 63, 70, 80, 44, 6.5, 22, 7, false, B) +
+          king(id, 60, 71, 60, 32, 8, 27, 8.5, false, B) +
+          king(id, 58, 71, 45, 58, 7, 20, 6.5, false, B) + king(id, 62, 71, 76, 57, 7, 21, 6.5, false, B) + knot(60, 71, 10));
+      },
+      harvest2: function (id) {
+        return opened(id, { aged: true, defs: kingDefs(id, B) }, '<ellipse cx="44" cy="67.6" rx="3.6" ry="1.1" fill="#d9c7a2"/>' +
+          king(id, 58, 70, 47, 49, 6.5, 20, 6.5, false, B) + king(id, 62, 70, 75, 46, 7, 22, 7, false, B) + knot(60, 70, 8));
+      },
+      ready: function (id) {
+        return '<defs>' + kingDefs(id, B) + '</defs>' + shadow(30) +
+          king(id, 57, 111, 32, 76, 12, 38, 11, false, B) + king(id, 63, 111, 88, 74, 12, 38, 11, false, B) +
+          king(id, 60, 112, 60, 55, 14, 44, 13, false, B) + knot(60, 112, 15) + mark(104, 32, '1', 81, 55) + mark(102, 102, '2', 72, 109);
+      },
+      late: function (id) {
+        return '<defs>' + kingDefs(id, B) + '</defs>' + shadow(32) +
+          king(id, 57, 111, 30, 80, 11, 44, 12, true, B) + king(id, 63, 111, 90, 78, 11, 44, 12, true, B) +
+          king(id, 60, 112, 60, 60, 13, 50, 13, true, B) + knot(60, 112, 15) + dust(7, 12, 108, 50, 84, '#fbf9f5', 46);
+      },
+      tile: function (id) {
+        return '<defs>' + kingDefs(id, B) + '</defs>' + king(id, 56, 110, 34, 66, 11, 34, 11, false, B) + king(id, 64, 110, 84, 50, 12, 38, 12, false, B) + knot(60, 110, 12);
+      }
     },
-    // the second flush: fewer and smaller, on an older block
-    harvest2: function (id) {
-      return block(id, true,
-        '<ellipse cx="51" cy="67.4" rx="3.4" ry="1.1" fill="#d9c7a2"/><ellipse cx="70" cy="68.4" rx="3" ry="1" fill="#d9c7a2"/>' +
-        king(id, 46, 69, 43, 46, 9, 13, 6) + king(id, 77, 69, 80, 49, 8, 12, 5.5) + king(id, 62, 70, 63, 39, 10.5, 15, 7));
+    LM: {
+      colonised: function (id) { return bag(id, 56, wispy(41)); },
+      // the head comes out of a cut in the side of the bag
+      harvest1: function (id) { return '<defs>' + maneDefs(id) + '</defs>' + bag(id, 56, wispy(43, false, '#e2cfab')) + slit(60, 74, 23) + maneOnBag(id, 60, 85, 44, 28, 7); },
+      // the next head from a second cut; the first cut has closed up
+      harvest2: function (id) {
+        return '<defs>' + maneDefs(id) + '</defs>' + bag(id, 56, wispy(47, true, '#dcc6a0')) +
+          '<path d="M43 69 Q51 71 59 69" fill="none" stroke="#a5b3b9" stroke-width="1.1" stroke-linecap="round"/>' + slit(64, 83, 17) + maneOnBag(id, 64, 92, 32, 20, 9);
+      },
+      ready: function (id) { return '<defs>' + maneDefs(id) + '</defs>' + shadow(28) + mane(id, 60, 64, 60, 46, 11) + mark(104, 100, '1', 82, 97) + mark(102, 22, '2', 68, 44); },
+      late: function (id) { return '<defs>' + maneDefs(id, true) + '</defs>' + shadow(28) + mane(id, 60, 64, 60, 46, 13, true); },
+      tile: function (id) { return '<defs>' + maneDefs(id) + '</defs>' + mane(id, 60, 58, 66, 48, 15); }
     },
-    // When to pick: one at the right time, with markers 1 (cap) and 2 (stem), and one left too long
-    ready: function (id) {
-      return '<defs>' + kingDefs(id) + '</defs>' + shadow(18) + king(id, 60, 111, 60, 44, 20, 32, 14) +
-        mark(88, 34, '1', 75, 40) + mark(90, 80, '2', 71, 80);
+    SH: {
+      // browned in its bag: bumpy brown skin, brown liquid in the bottom
+      browned: function (id) { return bag(id, 56, browned(51)); },
+      // the bare block fruiting from its top and sides
+      harvest1: function (id) {
+        return '<defs>' + shiiDefs(id) + '</defs>' + bare(id, 30, 90, 64, 53) +
+          shii(id, 34, 86, 24, 80, 6, 20, 7, false, 3) + shii(id, 86, 92, 97, 87, 6, 19, 7, false, 4) +
+          shii(id, 46, 63, 42, 52, 7, 24, 9, false, 5) + shii(id, 73, 63, 78, 50, 7, 24, 9, false, 6) + shii(id, 60, 64, 60, 44, 8, 28, 10, false, 7);
+      },
+      harvest2: function (id) {
+        return '<defs>' + shiiDefs(id) + '</defs>' + bare(id, 32, 88, 68, 57) +
+          shii(id, 47, 67, 44, 54, 6.5, 22, 8, false, 8) + shii(id, 70, 67, 75, 52, 7, 25, 9, false, 9) + shii(id, 85, 94, 95, 90, 5.5, 16, 6, false, 10);
+      },
+      ready: function (id) {
+        return '<defs>' + shiiDefs(id) + '</defs>' + slab(id, 61) + shii(id, 60, 99, 60, 74, 16, 66, 23, false, 12) + mark(106, 46, '1', 91, 76) + mark(104, 88, '2', 70, 97);
+      },
+      late: function (id) {
+        return '<defs>' + shiiDefs(id) + '</defs>' + slab(id, 63) + shii(id, 60, 99, 60, 77, 15, 78, 20, true, 14) + dust(5, 24, 96, 93, 104, '#f7f2ea', 34);
+      },
+      tile: function (id) { return '<defs>' + shiiDefs(id) + '</defs>' + shii(id, 44, 110, 40, 82, 12, 46, 15, false, 16) + shii(id, 74, 110, 78, 68, 13, 54, 18, false, 17); }
     },
-    late: function (id) {
-      return '<defs>' + kingDefs(id) + '</defs>' + shadow(18) + king(id, 60, 111, 60, 52, 18, 46, 13, true);
+    CN: {
+      // colonised and turning orange: the sign to fruit
+      colonised: function (id) {
+        return bag(id, 56, function () {
+          return '<defs>' + lin(id + 'oa', 0, 1, [[0, '#e8953d', .5], [.55, '#e8953d', .12], [1, '#e8953d', 0]]) + '</defs>' +
+            '<rect x="28" y="50" width="64" height="62" fill="#f4e6cd"/>' + amber(61, 52) + '<rect x="28" y="50" width="64" height="62" fill="url(#' + id + 'oa)"/>';
+        });
+      },
+      harvest1: function (id) {
+        return opened(id, { defs: chestDefs(id), face: '#f5e3c4', top: '#f3d9ad', rim: '#e2bd84', tex: amber(67, 69) }, chestCluster(id, 60, 70, 1, false, CN_BAG));
+      },
+      harvest2: function (id) {
+        return opened(id, { aged: true, defs: chestDefs(id), face: '#efd8b3', top: '#ecd0a2', rim: '#dbb57c', tex: amber(73, 69) },
+          chestCluster(id, 58, 70, .85, false, CN_FEW));
+      },
+      ready: function (id) {
+        return '<defs>' + chestDefs(id) + '</defs>' + shadow(26) + chestCluster(id, 60, 111, 1.55, false, CN_FEW) + mark(102, 20, '1', 70, 37) + mark(100, 100, '2', 67, 108);
+      },
+      late: function (id) { return '<defs>' + chestDefs(id) + '</defs>' + shadow(28) + chestCluster(id, 60, 111, 1.55, true, CN_FEW); },
+      tile: function (id) { return '<defs>' + chestDefs(id) + '</defs>' + chestCluster(id, 60, 110, 1.6, false, CN_FEW.slice(0, 3)); }
     },
-    // the Home tile: two king trumpets
-    tile: function (id) {
-      return '<defs>' + kingDefs(id) + '</defs>' + king(id, 44, 108, 40, 52, 17, 26, 12) + king(id, 70, 110, 74, 34, 21, 32, 15);
+    GL: {
+      // colonised, the bag still closed: antlers rising inside it
+      antlers: function (id) { return bag(id, 72, white(33), antler(47, 75, 21, -5, 3) + antler(60, 75, 27, 2, 4) + antler(73, 75, 19, 6, 5)); },
+      harvest1: function (id) {
+        return opened(id, { defs: conkDefs(id) }, conk(id, 48, 69, 47, 45, 23, 8, 1.6, false, 3) + conk(id, 74, 69, 76, 56, 14, 5, 2.4, false, 4));
+      },
+      harvest2: function (id) { return opened(id, { aged: true, defs: conkDefs(id) }, conk(id, 58, 69, 57, 51, 17, 6, 1.2, false, 6)); },
+      ready: function (id) { return '<defs>' + conkDefs(id) + '</defs>' + shadow(20) + conk(id, 60, 112, 60, 62, 40, 13, 1.4, false, 7) + mark(104, 92, '1', 91, 71) + mark(18, 28, '2', 46, 58); },
+      late: function (id) { return '<defs>' + conkDefs(id) + '</defs>' + shadow(24) + conk(id, 60, 112, 60, 62, 40, 13, 0, true, 8) + dust(9, 22, 98, 104, 112, '#7a4a30', 40); },
+      tile: function (id) { return '<defs>' + conkDefs(id) + '</defs>' + conk(id, 60, 112, 60, 60, 46, 15, 2, false, 9); }
     }
   };
-  // a numbered marker with a short line to what it points at
-  function mark(x, y, n, toX, toY) {
-    return '<path d="M' + toX + ' ' + toY + ' L' + x + ' ' + y + '" stroke="#1f6b3a" stroke-width="1.2"/><circle cx="' + toX + '" cy="' + toY + '" r="1.8" fill="#1f6b3a"/>' +
-      '<circle cx="' + x + '" cy="' + y + '" r="7" fill="#1f6b3a"/><text x="' + x + '" y="' + (y + 3.4) + '" text-anchor="middle" font-size="9.5" font-weight="700" ' +
-      'font-family="system-ui, sans-serif" fill="#ffffff">' + n + '</text>';
-  }
-  function art(name, cls) {
-    var f = ART[name]; if (!f) return '';
+  // a picture: g is the guide (or its id), name the picture (a stage's art, or hero, ready, late, tile)
+  function art(g, name, cls) {
+    var set = ART[g && g.id || g] || {}, f = set[name] || SHARED[name];
+    if (!f) return '';
     var id = 'ga' + (++N) + '-';
     return '<svg class="gart' + (cls ? ' ' + cls : '') + '" viewBox="0 0 120 120" aria-hidden="true">' + f(id) + '</svg>';
   }
