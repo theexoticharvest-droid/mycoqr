@@ -42,7 +42,7 @@ header.bar h1 { margin: 0; font-size: inherit; }
 header.bar .grow { flex: 1; }
 #homeLink { display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 0; color: var(--ink); font: inherit;
             font-size: 17px; font-weight: 750; letter-spacing: -.01em; cursor: pointer; }
-.logo { width: 32px; height: 32px; border-radius: 9px; background: var(--brand); color: #fff; display: grid; place-items: center; flex: none; }
+.logo { width: 32px; height: 32px; border-radius: 9px; background: linear-gradient(135deg, #2f9156, #16532d); color: #fff; display: grid; place-items: center; flex: none; }
 .logo svg { width: 20px; height: 20px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 9px; border-radius: 99px; font-size: 12px; font-weight: 650;
         background: var(--surface2); color: var(--ink2); white-space: nowrap; }

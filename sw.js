@@ -1,6 +1,6 @@
 // MycoQR service worker: lets the app open with no signal. Network first, cached copy as fallback.
-var CACHE = 'mycoqr-v18';
-var SHELL = ['./', 'index.html', 'app.js', 'defaults.js', 'labels.html', 'print.html', 'labelkit.js', 'labelkit.css', 'app.css', 'vendor/jsQR.js', 'vendor/qrcode.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+var CACHE = 'mycoqr-v19';
+var SHELL = ['./', 'index.html', 'app.js', 'defaults.js', 'labels.html', 'print.html', 'labelkit.js', 'labelkit.css', 'app.css', 'vendor/jsQR.js', 'vendor/qrcode.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));

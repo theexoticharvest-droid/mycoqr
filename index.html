@@ -8,18 +8,18 @@
 <meta name="apple-mobile-web-app-title" content="MycoQR">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>MycoQR</title>
 <!-- light / dark before the first paint (Settings > Appearance; Auto follows the phone) -->
 <script>try { var t = JSON.parse(localStorage.getItem('mq_cfg') || '{}').theme || 'auto';
   document.documentElement.setAttribute('data-theme', t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'); } catch (e) {}</script>
-<link rel="stylesheet" href="app.css?v=18">
+<link rel="stylesheet" href="app.css?v=19">
 </head>
 <body class="app">
 
 <header class="bar">
   <h1><button id="homeLink" data-act="home" title="Home">
-    <span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.1c0 -4.474 -3.582 -8.1 -8 -8.1s-8 3.626 -8 8.1a.9 .9 0 0 0 .9 .9h14.2a.9 .9 0 0 0 .9 -.9"/><path d="M10 12v7a2 2 0 1 0 4 0v-7"/></svg></span>MycoQR</button></h1>
+    <span class="logo"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M4 11.6C4 7.4 7.6 4 12 4s8 3.4 8 7.6c0 .5-.4.9-.9.9H4.9c-.5 0-.9-.4-.9-.9z"/><path d="M10 13.9h4V18a2 2 0 0 1-4 0z"/></svg></span>MycoQR</button></h1>
   <span class="grow"></span>
   <span class="chip" id="syncPill" hidden></span>
   <button id="setBtn" class="iconbtn" data-act="settings" aria-label="Settings" title="Settings">
@@ -174,7 +174,7 @@
       <div class="muted" id="syncLine" style="margin-top:8px;font-weight:600"></div>
       <button class="btn line small" id="syncNow">Sync now</button>
     </div>
-    <div class="hint" style="text-align:center">MycoQR v18</div>
+    <div class="hint" style="text-align:center">MycoQR v19</div>
   </section>
 
   <!-- Settings -->
@@ -241,7 +241,7 @@
 
 <script src="vendor/jsQR.js"></script>
 <script src="defaults.js"></script>
-<script src="labelkit.js?v=18"></script>
-<script src="app.js?v=18"></script>
+<script src="labelkit.js?v=19"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>
