@@ -8,8 +8,8 @@
 <!-- light / dark as set in the app (Settings > Appearance) -->
 <script>try { var t = JSON.parse(localStorage.getItem('mq_cfg') || '{}').theme || 'auto';
   document.documentElement.setAttribute('data-theme', t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'); } catch (e) {}</script>
-<link rel="stylesheet" href="app.css?v=19">
-<link rel="stylesheet" href="labelkit.css?v=19">
+<link rel="stylesheet" href="app.css?v=20">
+<link rel="stylesheet" href="labelkit.css?v=20">
 <style>
   /* only the label stock being printed goes to the printer: the other kind needs different sheets */
   @media print { body.print-bags #out-jars, body.print-jars #out-bags { display: none; } }
@@ -21,6 +21,15 @@
   .stockfoot .sum b { color: var(--ink); }
   .ask { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--amber-soft); color: var(--amber); font-weight: 650; }
   .ask .actions { margin-top: 10px; }
+  /* Pack stickers: added here, they print on the bag-label sheets with the substrate and spawn labels */
+  #pack .fields { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, .7fr) minmax(0, 1fr); }
+  @media (max-width: 700px) { #pack .fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  #pack .actions { margin-top: 12px; }
+  #pack details { margin-top: 12px; }
+  #pack details > summary { cursor: pointer; font-size: 13.5px; color: var(--ink2); min-height: 32px; }
+  #pack details .fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 6px; }
+  #pkMsg { color: var(--brand-hi); font-weight: 650; }
+  #pkMsg.err { color: var(--red); }
 </style>
 </head>
 <body class="page">
@@ -33,8 +42,29 @@
 
 <div class="wrap narrow">
   <div class="pagehead"><div class="t"><h1>Print</h1>
-    <div class="sub">Labels from every stage wait here - agar plates, LC jars, spawn and substrate bags - so they print together on full sheets. Every print starts on a new A4 sheet.</div></div></div>
-  <div id="stocks"></div>
+    <div class="sub">Labels from every stage wait here - agar plates, LC jars, spawn and substrate bags, and mushroom pack stickers - so they print together on full sheets. Every print starts on a new A4 sheet.</div></div></div>
+  <div id="stock-bags"></div>
+  <div class="card" id="pack">
+    <div class="card-h"><h2>Pack stickers</h2><span class="meta">on the bag-label sheet, in black</span></div>
+    <div class="fields">
+      <label>Mushroom<input type="text" id="pkName" list="pkNames" autocomplete="off"><datalist id="pkNames"></datalist></label>
+      <label>Harvested<input type="date" id="pkDate"></label>
+      <label>How many<input type="number" id="pkCount" min="1" max="999" inputmode="numeric"></label>
+      <label>Net weight (optional)<input type="text" id="pkWeight" placeholder="e.g. 500 g" autocomplete="off"></label>
+    </div>
+    <label class="check"><input type="checkbox" id="pkCold"> Add &ldquo;Keep at 2&ndash;4 &deg;C&rdquo;</label>
+    <details>
+      <summary>Business details on the sticker</summary>
+      <div class="fields">
+        <label>Company name<input type="text" id="pkCompany" autocomplete="off"></label>
+        <label>Phone<input type="text" id="pkPhone" inputmode="tel" autocomplete="off"></label>
+      </div>
+      <label class="check"><input type="checkbox" id="pkTm"> Show &trade; after the name</label>
+    </details>
+    <div class="actions"><button class="btn" id="pkAdd" type="button">Add pack stickers</button><span class="hint" id="pkNote"></span></div>
+    <p class="hint" id="pkMsg" role="status"></p>
+  </div>
+  <div id="stock-jars"></div>
   <div id="history"></div>
   <p class="hint">Kept on this computer only. In the print dialog: A4, scale 100%, margins None, background graphics on.</p>
 </div>
@@ -42,12 +72,12 @@
 <div id="out-jars"></div>
 
 <script src="vendor/qrcode.js"></script>
-<script src="defaults.js?v=19"></script>
-<script src="labelkit.js?v=19"></script>
+<script src="defaults.js?v=20"></script>
+<script src="labelkit.js?v=20"></script>
 <script>
 (function () {
   var L = MQLabels, P = MQPrint, esc = L.esc;
-  var KIND = { SUB: 'Substrate', SP: 'Spawn', LC: 'LC', AG: 'Agar' }, UNIT = { SUB: 'bag', SP: 'bag', LC: 'jar', AG: 'plate' };
+  var KIND = { SUB: 'Substrate', SP: 'Spawn', LC: 'LC', AG: 'Agar', PK: 'Pack' }, UNIT = { SUB: 'bag', SP: 'bag', LC: 'jar', AG: 'plate', PK: 'sticker' };
   var PRINTER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 17h2a2 2 0 0 0 2 -2v-4a2 2 0 0 0 -2 -2h-14a2 2 0 0 0 -2 2v4a2 2 0 0 0 2 2h2"/><path d="M17 9v-4a2 2 0 0 0 -2 -2h-6a2 2 0 0 0 -2 2v4"/><path d="M7 15a2 2 0 0 1 2 -2h6a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2l0 -4"/></svg>';
   var X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>';
   var printing = null, asking = null;   // the label stock being printed / whose print dialog just closed
@@ -65,18 +95,19 @@
   }
   // one queued batch: kind, batch, species, which labels, when sent
   function itemRow(it, end) {
-    var d = it.data || {}, u = UNIT[it.kind] || 'label';
-    var which = it.units.length === it.n ? plural(it.n, 'label') : u + (it.units.length > 1 ? 's ' : ' ') + it.units.join(', ') + ' of ' + it.n;
-    var bits = [String(d.species || '').split('(')[0].trim(), which, when(it.printedAt || it.at)].filter(Boolean);
+    var d = it.data || {}, u = UNIT[it.kind] || 'label', pk = it.kind === 'PK';
+    var which = pk ? plural(it.units.length, 'sticker') :
+                it.units.length === it.n ? plural(it.n, 'label') : u + (it.units.length > 1 ? 's ' : ' ') + it.units.join(', ') + ' of ' + it.n;
+    var bits = [pk ? 'harvested ' + L.longDate(d.date) : String(d.species || '').split('(')[0].trim(), which, when(it.printedAt || it.at)].filter(Boolean);
     return '<div class="r"><span class="tag">' + esc(KIND[it.kind] || it.kind) + '</span><div class="main"><b>' + esc(it.batch) + '</b>' +
       '<div class="s">' + esc(bits.join(' - ')) + '</div></div>' + end + '</div>';
   }
   function render() {
-    var html = '';
     ['bags', 'jars'].forEach(function (stock) {
-      var S = L.STOCK[stock], per = L.perPage(stock), items = itemsOf(stock);
+      var S = L.STOCK[stock], per = L.perPage(stock), items = itemsOf(stock), html = '';
       var count = items.reduce(function (s, x) { return s + x.units.length; }, 0);
       var sheets = Math.ceil(count / per), empty = sheets * per - count;
+      if (stock === 'bags') packCount(count, per, empty);
       html += '<div class="card list"><div class="card-h"><h2>' + S.name + '</h2><span class="meta">' + S.what + '</span></div>';
       html += items.length ? '<div class="rows">' + items.map(function (it) {
         return itemRow(it, '<button class="x" data-remove="' + it.id + '" title="Remove from the queue" aria-label="Remove">' + X + '</button>');
@@ -86,14 +117,15 @@
                 '<b>44 per A4 (4 x 11)</b>') + '</div>';
       // fewer empty labels = less waste: send more labels before printing when the last sheet is far from full
       if (count) html += '<div class="sum"><b>' + plural(count, 'label') + ' on ' + plural(sheets, 'new sheet') + '.</b> ' +
-              (empty ? plural(empty, 'label') + ' on the last sheet will stay empty - send more labels first to fill it, or print now.' : 'No empty labels.') + '</div>';
+              (empty ? plural(empty, 'label') + ' on the last sheet will stay empty - ' + (stock === 'bags' ? 'add pack stickers below or send more labels' : 'send more labels first') +
+              ' to fill it, or print now.' : 'No empty labels.') + '</div>';
       html += '<div class="actions"><button class="btn" data-print="' + stock + '"' + (count ? '' : ' disabled') + '>' + PRINTER + 'Print ' + S.name.toLowerCase() + (count ? ' (' + count + ')' : '') + '</button>' +
               (count ? '<span class="hint">Load ' + plural(sheets, 'new ' + per + '-per-sheet label sheet') + ' first.</span>' : '') + '</div>';
       if (asking === stock) html += '<div class="ask">Did the ' + S.name.toLowerCase() + ' print OK?<div class="actions">' +
               '<button class="btn small" data-ok="' + stock + '">Yes - clear them</button><button class="btn small line" data-notok="' + stock + '">No - keep them waiting</button></div></div>';
       html += '</div></div>';
+      $('#stock-' + stock).innerHTML = html;
     });
-    $('#stocks').innerHTML = html;
     var done = P.done();
     $('#history').innerHTML = done.length ? '<div class="card list"><div class="card-h"><h2>Recently printed</h2></div><div class="rows">' +
       done.slice(0, 12).map(function (it, i) { return itemRow(it, '<button class="btn small fit line" data-again="' + i + '">Send again</button>'); }).join('') + '</div></div>' : '';
@@ -101,6 +133,8 @@
       var list = labelsOf(stock);
       $('#out-' + stock).innerHTML = list.length ? '<div class="previewhead">' + L.STOCK[stock].name + ' - as they will print</div>' + L.sheets(stock, list) : '';
     });
+    L.fitPack();   // long mushroom names shrink to the sticker's width (again once Poppins has loaded)
+    if (document.fonts) document.fonts.ready.then(function () { L.fitPack(); });
     var n = P.waiting(), chip = $('#waiting');
     chip.className = 'chip ' + (n ? 'warn' : 'ok');
     chip.textContent = n ? plural(n, 'label') + ' waiting' : 'Nothing waiting';
@@ -114,6 +148,7 @@
       printing = d.print; asking = null;
       document.body.classList.remove('print-bags', 'print-jars');
       document.body.classList.add('print-' + d.print);
+      L.fitPack();
       window.print();
       return;
     }
@@ -147,7 +182,67 @@
   });
   // labels sent from the app or the Labels page in another tab show up straight away
   window.addEventListener('storage', function (e) { if (/^mq_print/.test(e.key || '') || e.key === 'mq_label_form') render(); });
+
+  // ---------- pack stickers: added here, printed on the bag-label sheets ----------
+  // How many starts at the empty spaces on the last bag sheet (a full sheet when there are none) until you type a number.
+  var pkTouched = false;
+  function iso(d) { return d.getFullYear() + '-' + L.pad(d.getMonth() + 1) + '-' + L.pad(d.getDate()); }
+  function packCount(count, per, empty) {
+    if (!pkTouched) $('#pkCount').value = empty || per;
+    $('#pkNote').textContent = empty ? plural(empty, 'empty space') + ' left on the last bag sheet.' :
+      count ? 'The bag sheets are full: more stickers start a new sheet of ' + per + '.' : 'One sheet takes ' + per + '.';
+  }
+  function pkSay(t, err) { var m = $('#pkMsg'); m.textContent = t; m.className = 'hint' + (err ? ' err' : ''); }
+  function packForm() {
+    return { name: $('#pkName').value.trim(), weight: $('#pkWeight').value.trim(), cold: $('#pkCold').checked,
+             company: $('#pkCompany').value.trim(), tm: $('#pkTm').checked, phone: $('#pkPhone').value.trim() };
+  }
+  // rows [{name, date, n, weight}], opt {cold, company, tm, phone} -> stickers added (each row is its own queue line)
+  function addPack(rows, opt) {
+    var added = 0;
+    rows.forEach(function (r) {
+      var n = Math.max(0, Math.min(999, parseInt(r && r.n, 10) || 0)), name = String(r && r.name || '').trim().slice(0, 60);
+      if (!n || !name) return;
+      P.add({ kind: 'PK', batch: name, n: n, units: P.units(n), data: {
+        name: name, date: /^\d{4}-\d{2}-\d{2}$/.test(r.date || '') ? r.date : iso(new Date()), weight: String(r.weight || '').trim().slice(0, 30),
+        cold: !!opt.cold, company: String(opt.company == null ? '' : opt.company).trim().slice(0, 60), tm: !!opt.tm, phone: String(opt.phone || '').trim().slice(0, 30) } });
+      added += n;
+    });
+    return added;
+  }
+  (function () {
+    var c = P.packCfg();
+    $('#pkNames').innerHTML = L.PACK_NAMES.map(function (m) { return '<option value="' + esc(m) + '">'; }).join('');
+    $('#pkName').value = c.name; $('#pkWeight').value = c.weight; $('#pkCold').checked = !!c.cold;
+    $('#pkCompany').value = c.company; $('#pkTm').checked = !!c.tm; $('#pkPhone').value = c.phone;
+    $('#pkDate').value = iso(new Date());
+  })();
+  $('#pkCount').addEventListener('input', function () { pkTouched = true; });
+  ['#pkCold', '#pkCompany', '#pkTm', '#pkPhone'].forEach(function (s) { $(s).addEventListener('change', function () { P.savePackCfg(packForm()); }); });
+  $('#pkAdd').addEventListener('click', function () {
+    var c = packForm(), n = parseInt($('#pkCount').value, 10) || 0;
+    if (!c.name) { pkSay('Type or pick the mushroom.', true); $('#pkName').focus(); return; }
+    if (n < 1 || n > 999) { pkSay('How many: 1 to 999.', true); $('#pkCount').focus(); return; }
+    P.savePackCfg(c);
+    addPack([{ name: c.name, date: $('#pkDate').value, n: n, weight: c.weight }], c);
+    pkTouched = false;
+    pkSay('Added ' + plural(n, c.name + ' sticker') + '.');
+    render();
+  });
+  // The Delivery sticker maker's "Send to MycoQR Print" opens this tab as print.html#pk=<JSON {rows, cold, company, tm, phone}>
+  function fromHash() {
+    var m = /^#pk=(.+)$/.exec(location.hash || ''); if (!m) return;
+    history.replaceState(null, '', location.pathname + location.search);   // a reload must not add them again
+    var j; try { j = JSON.parse(decodeURIComponent(m[1])); } catch (e) { j = null; }
+    if (!j || !Array.isArray(j.rows)) return pkSay('The stickers from the sticker maker could not be read. Send them again.', true);
+    var n = addPack(j.rows.slice(0, 20), j);
+    pkSay(n ? 'Added ' + plural(n, 'pack sticker') + ' from the sticker maker.' : 'The sticker maker sent no stickers.', !n);
+    render();
+    if (n) $('#stock-bags').scrollIntoView({ block: 'start' });
+  }
+  window.addEventListener('hashchange', fromHash);
   render();
+  fromHash();
 })();
 </script>
 </body>

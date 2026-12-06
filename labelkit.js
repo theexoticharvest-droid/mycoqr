@@ -1,12 +1,14 @@
 /* MycoQR labels and the print queue - shared by the app (Send to Print), labels.html (preview + Send to Print)
    and print.html (prints everything queued). Label looks: labelkit.css. Drawing a label needs vendor/qrcode.js.
 
-   Queue item: { id, kind: 'SUB' | 'SP' | 'LC' | 'AG', batch, n (bags / jars / plates in the batch), units: [1, 2, ...], at, data }
+   Queue item: { id, kind: 'SUB' | 'SP' | 'LC' | 'AG' | 'PK', batch, n (bags / jars / plates in the batch), units: [1, 2, ...], at, data }
      SUB data: header, species, inoc, days, spawn, recipeShort, weight, code   (substrate bag, MQR1 QR)
      SP  data: species, inoc, days, parent, gen, grain, weight                 (grain spawn bag, MQR2 QR)
      LC  data: species, inoc, recipe                                           (LC jar, MQR2 QR)
      AG  data: species, inoc, recipe (the medium)                              (agar plate, MQR2 QR)
-   SUB and SP print on bag-label sheets (12 or 10 per A4), LC and AG on the small-label sheets (44 per A4).
+     PK  data: name, date (harvested), weight (text), cold, company, tm, phone (mushroom pack sticker, no QR;
+               batch = the mushroom name, n = units.length = how many stickers; the Delivery sticker maker's design)
+   SUB, SP and PK print on bag-label sheets (12 or 10 per A4), LC and AG on the small-label sheets (44 per A4).
    Everything is kept in this browser only (localStorage): send and print on the same computer. */
 (function () {
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -98,8 +100,34 @@
       '<div class="small">' + esc(shortDate(d.inoc)) + ' - ' + (ag ? 'plate ' : 'jar ') + k + '/' + it.n + '</div>' +
       '<div class="small">' + esc(what) + '</div></div></div>';
   }
+  // ---------- pack stickers (PK): mushroom name, harvest date, company and phone - black only, Poppins ----------
+  // The same design as the Delivery sticker maker (Company Systems\Delivery\sticker-delivery-HoReCa), on a bag-label
+  // space so pack stickers fill the bag-label sheets. The name shrinks to fit the width: fitPack() after drawing.
+  var PACK_DEF = { company: 'THE FUNGI COMPANY', tm: true, phone: '+91 80740 49205', cold: false };
+  var PACK_NAMES = ['King Trumpet', 'Lion’s Mane', 'Shiitake', 'Shimeji', 'Enoki', 'Grey Oyster', 'Pink Oyster'];
+  function packLabel(it) {
+    var d = it.data || {}, name = String(d.name || it.batch || 'Mushroom').trim().toUpperCase();
+    var extra = [d.weight ? 'Net wt ' + String(d.weight).trim() : '', d.cold ? 'Keep at 2–4 °C' : ''].filter(Boolean).join('  ·  ');
+    var brand = String(d.company || '').trim().toUpperCase();
+    return '<div class="label pk"><div class="top">' +
+      '<div class="nm">' + esc(name) + '</div>' +
+      '<div class="hv">Harvested <b>' + esc(longDate(d.date) || '-') + '</b></div>' +
+      (extra ? '<div class="ex">' + esc(extra) + '</div>' : '') + '</div>' +
+      '<div class="foot">' + (brand ? '<b>' + esc(brand) + (d.tm ? '<sup>™</sup>' : '') + '</b>' : '<span></span>') +
+      '<span>' + esc(String(d.phone || '').trim()) + '</span></div></div>';
+  }
+  // shrink long mushroom names to the label's width; needs the sheets on the page (and again once the font has loaded)
+  function fitPack(root) {
+    Array.prototype.forEach.call((root || document).querySelectorAll('.pk .nm'), function (el) {
+      el.style.fontSize = '';
+      var size = parseFloat(getComputedStyle(el).fontSize), min = size * 0.3;
+      while (el.scrollWidth > el.clientWidth + 0.5 && size > min) { size *= 0.95; el.style.fontSize = size.toFixed(2) + 'px'; }
+    });
+  }
+  function packCfg() { var c = load('mq_pack', {}), out = {}; for (var k in PACK_DEF) out[k] = k in c ? c[k] : PACK_DEF[k]; out.name = c.name || PACK_NAMES[0]; out.weight = c.weight || ''; return out; }
+
   var STOCK = {
-    bags: { kinds: ['SUB', 'SP'], name: 'Bag labels', what: 'substrate and spawn bags' },
+    bags: { kinds: ['SUB', 'SP', 'PK'], name: 'Bag labels', what: 'substrate and spawn bags, pack stickers' },
     jars: { kinds: ['LC', 'AG'], name: 'Small labels', what: 'LC jars and agar plates' }
   };
   function stockOf(kind) { return kind === 'LC' || kind === 'AG' ? 'jars' : 'bags'; }
@@ -112,13 +140,14 @@
       slot++;
       out += stock === 'jars' ? '<div class="cell">' + html + '</div>' : (html || '<div class="blank"></div>');
     }
-    list.forEach(function (x) { cell(stock === 'jars' ? jarLabel(x.item, x.k) : bagLabel(x.item, x.k)); });
+    list.forEach(function (x) { cell(stock === 'jars' ? jarLabel(x.item, x.k) : x.item.kind === 'PK' ? packLabel(x.item) : bagLabel(x.item, x.k)); });
     return out + (open ? '</div>' : '');
   }
 
   // ---------- the queue ----------
   function cfg() { var c = load(CFG, null) || { per: String(load('mq_label_form', {}).per) === '10' ? 10 : 12 }; delete c.pos; return c; }
-  function keyOf(it) { return it.kind + '|' + it.batch + '|' + it.units.join(','); }
+  // a batch's labels sent again replace the ones waiting; pack stickers are never merged (each Add is its own line)
+  function keyOf(it) { return it.kind === 'PK' ? 'PK|' + (it.id || '') : it.kind + '|' + it.batch + '|' + it.units.join(','); }
   function list() { return load(QKEY, []); }
   // add (or, if the same labels are already waiting, refresh) an item; -> {replaced, labels}
   function add(it) {
@@ -145,9 +174,10 @@
   }
   function units(n) { var u = []; for (var i = 1; i <= n; i++) u.push(i); return u; }
 
-  window.MQLabels = { esc: esc, pad: pad, bagLabel: bagLabel, jarLabel: jarLabel, sheets: sheets, perPage: perPage, STOCK: STOCK, stockOf: stockOf,
-                      longDate: longDate, speciesParts: speciesParts };
+  window.MQLabels = { esc: esc, pad: pad, bagLabel: bagLabel, jarLabel: jarLabel, packLabel: packLabel, fitPack: fitPack, sheets: sheets, perPage: perPage,
+                      STOCK: STOCK, stockOf: stockOf, longDate: longDate, speciesParts: speciesParts, PACK_NAMES: PACK_NAMES };
   window.MQPrint = { list: list, add: add, waiting: waiting, open: open, units: units, cfg: cfg,
+                     packCfg: packCfg, savePackCfg: function (c) { store('mq_pack', c); },
                      saveCfg: function (c) { store(CFG, c); }, saveList: function (q) { store(QKEY, q); },
                      done: function () { return load(DONE, []); }, saveDone: function (d) { store(DONE, d.slice(0, 30)); } };
 })();

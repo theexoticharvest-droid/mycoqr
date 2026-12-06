@@ -39,6 +39,26 @@
 .sheet.bags.r5 .label table { font-size: 7.6pt; }
 .sheet.bags.r5 .label .write { height: 9mm; }
 
+/* pack stickers (PK) on a bag-label space: the Delivery sticker maker's design in black, in the brand's Poppins
+   (fonts/, SIL Open Font License - fonts/OFL.txt). No border: it goes on the customer's pack. */
+@font-face { font-family: MQPop; font-weight: 400; src: url(fonts/poppins-400.ttf) format('truetype'); }
+@font-face { font-family: MQPop; font-weight: 500; src: url(fonts/poppins-500.ttf) format('truetype'); }
+@font-face { font-family: MQPop; font-weight: 700; src: url(fonts/poppins-700.ttf) format('truetype'); }
+.bags .label.pk { border: 0; padding: 4mm; justify-content: space-between; font-family: MQPop, Arial, sans-serif; font-weight: 400; color: #000; }
+.bags .pk .top { min-width: 0; }
+.bags .pk .nm { font-weight: 700; font-size: 8.8mm; line-height: 1.05; white-space: nowrap; overflow: hidden; }
+.bags .pk .hv { font-size: 3.4mm; line-height: 1.2; margin-top: 2mm; white-space: nowrap; overflow: hidden; }
+.bags .pk .hv b { font-weight: 500; }
+.bags .pk .ex { font-size: 2.9mm; line-height: 1.2; margin-top: 1.2mm; white-space: nowrap; overflow: hidden; }
+.bags .pk .foot { display: flex; justify-content: space-between; align-items: baseline; gap: 3mm; border-top: 0.3mm solid #000;
+  padding-top: 2.2mm; font-size: 3.2mm; line-height: 1; white-space: nowrap; }
+.bags .pk .foot b { font-weight: 700; }
+.bags .pk .foot sup { font-size: .55em; line-height: 0; vertical-align: .75em; margin-left: .2mm; }
+.sheet.bags.r5 .pk .nm { font-size: 10.8mm; }
+.sheet.bags.r5 .pk .hv { font-size: 4.2mm; margin-top: 2.6mm; }
+.sheet.bags.r5 .pk .ex { font-size: 3.5mm; margin-top: 1.5mm; }
+.sheet.bags.r5 .pk .foot { font-size: 3.6mm; padding-top: 2.6mm; }
+
 .sheet.jars { padding: 8.5mm 8mm; grid-template-columns: repeat(4, 48.5mm); grid-template-rows: repeat(11, 25.4mm); }
 .jars .cell { display: flex; align-items: center; justify-content: center; }
 .jars .label { width: 44mm; height: 21mm; border: 0.3mm solid #222; display: flex; overflow: hidden; color: #000; }
