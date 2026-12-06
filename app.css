@@ -282,8 +282,8 @@ details.act .body .btn:first-child { margin-top: 0; }
         background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); color: var(--ink); font: inherit; text-align: left;
         text-decoration: none; cursor: pointer; }
 .tile:active { border-color: var(--brand-line); }
-.tile .ic { width: 40px; height: 40px; border-radius: 12px; background: var(--brand-soft); color: var(--brand-hi); display: grid; place-items: center; margin-bottom: auto; }
-.tile .ic svg { width: 22px; height: 22px; }
+.tile .ic { width: 46px; height: 46px; border-radius: 14px; background: var(--brand-soft); color: var(--brand-hi); display: grid; place-items: center; margin-bottom: auto; }
+.tile .ic svg { width: 26px; height: 26px; }
 .tile b { font-size: 16px; font-weight: 720; letter-spacing: -.01em; }
 .tile span { font-size: 12.5px; line-height: 1.35; color: var(--ink2); }
 .tile.wide { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 12px; min-height: 0; }

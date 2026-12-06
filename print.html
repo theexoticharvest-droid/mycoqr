@@ -7,8 +7,8 @@
 <!-- light / dark as set in the app (Settings > Appearance) -->
 <script>try { var t = JSON.parse(localStorage.getItem('mq_cfg') || '{}').theme || 'auto';
   document.documentElement.setAttribute('data-theme', t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'); } catch (e) {}</script>
-<link rel="stylesheet" href="app.css?v=17">
-<link rel="stylesheet" href="labelkit.css?v=17">
+<link rel="stylesheet" href="app.css?v=18">
+<link rel="stylesheet" href="labelkit.css?v=18">
 <style>
   /* only the label stock being printed goes to the printer: the other kind needs different sheets */
   @media print { body.print-bags #out-jars, body.print-jars #out-bags { display: none; } }
@@ -25,7 +25,7 @@
 <body class="page">
 
 <header class="bar">
-  <a class="navlink" href="index.html" target="mycoqr-app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>MycoQR</a>
+  <a class="navlink" href="index.html" target="mycoqr-app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6l6 6"/></svg>MycoQR</a>
   <span class="grow"></span>
   <span class="chip" id="waiting"></span>
 </header>
@@ -41,14 +41,14 @@
 <div id="out-jars"></div>
 
 <script src="vendor/qrcode.js"></script>
-<script src="defaults.js?v=17"></script>
-<script src="labelkit.js?v=17"></script>
+<script src="defaults.js?v=18"></script>
+<script src="labelkit.js?v=18"></script>
 <script>
 (function () {
   var L = MQLabels, P = MQPrint, esc = L.esc;
   var KIND = { SUB: 'Substrate', SP: 'Spawn', LC: 'LC', AG: 'Agar' }, UNIT = { SUB: 'bag', SP: 'bag', LC: 'jar', AG: 'plate' };
-  var PRINTER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V3.5h10V9"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v6.5H7z"/></svg>';
-  var X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  var PRINTER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 17h2a2 2 0 0 0 2 -2v-4a2 2 0 0 0 -2 -2h-14a2 2 0 0 0 -2 2v4a2 2 0 0 0 2 2h2"/><path d="M17 9v-4a2 2 0 0 0 -2 -2h-6a2 2 0 0 0 -2 2v4"/><path d="M7 15a2 2 0 0 1 2 -2h6a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2l0 -4"/></svg>';
+  var X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>';
   var printing = null, asking = null;   // the label stock being printed / whose print dialog just closed
   function $(s) { return document.querySelector(s); }
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
