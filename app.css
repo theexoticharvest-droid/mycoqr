@@ -557,3 +557,90 @@ body.page { background: var(--bg); }
 .lastbox .lb-foot { margin-top: 8px; font-size: 12px; color: var(--ink3); }
 .lastbox .btn { margin-top: 10px; }
 @media print { .page .bar, .page .wrap, .page .previewhead { display: none !important; } body.page { background: #fff; } .page .sheet { box-shadow: none; } }
+
+/* ---------- Guide: a species' grow guide (guide.js). The timeline runs down the page on a phone and across it on a wide screen;
+   its pictures share one ground line, so they stand level side by side ---------- */
+.tile .ic.art { overflow: hidden; }
+.tile .ic.art svg { width: 46px; height: 46px; margin-top: 8px; }
+.pagehead .sub i { font-style: italic; }
+.ghero { display: flex; align-items: center; gap: 14px; }
+.ghero .gart { width: 92px; height: 92px; flex: none; border-radius: 18px; background: var(--surface2); }
+.ghero p { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--ink2); }
+/* phase colours: decoration only, always next to their names (legend, banner) */
+.gplan { --ph-cult: #bcc4ca; --ph-inc: #8b7bdb; --ph-fruit: #c6964b; }
+:root[data-theme=dark] .gplan { --ph-cult: #5b655d; --ph-inc: #9d8ff0; --ph-fruit: #d2a55a; }
+.ph-cult { --ph: var(--ph-cult); } .ph-inc { --ph: var(--ph-inc); } .ph-fruit { --ph: var(--ph-fruit); }
+.gplan .card-h .btn { min-height: 34px; padding: 4px 12px; font-size: 13px; border-radius: 10px; margin: 0; }
+.gnow { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--surface2); font-size: 13.5px; }
+.gnow i { width: 10px; height: 10px; border-radius: 50%; background: var(--ph); flex: none; }
+.gnow b { font-weight: 760; }
+.gnow span { color: var(--ink2); }
+.gtl { list-style: none; margin: 16px 0 0; padding: 0; }
+.gst { position: relative; display: grid; grid-template-columns: 88px minmax(0, 1fr); column-gap: 14px; }
+.gst::before { content: ''; position: absolute; left: 42px; width: 4px; top: 44px; bottom: -44px; border-radius: 2px; background: var(--ph); }
+.gst:last-child::before { display: none; }
+.gimg { grid-column: 1; grid-row: 1; position: relative; z-index: 1; width: 88px; height: 88px; border-radius: 20px; background: var(--surface2); }
+.gimg .gart { display: block; width: 100%; height: 100%; }
+.gdone { position: absolute; top: -4px; right: -4px; width: 22px; height: 22px; border-radius: 50%; background: var(--brand); color: #fff;
+         display: grid; place-items: center; border: 2px solid var(--surface); }
+.gdone svg { width: 12px; height: 12px; stroke-width: 3; }
+.gdot { display: none; }
+.gtx { grid-column: 2; grid-row: 1; align-self: center; min-width: 0; padding: 4px 0; }
+.gtx small { display: block; font-size: 11.5px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; color: var(--ink3); }
+.gtx b { display: block; margin-top: 1px; font-size: 15.5px; font-weight: 720; letter-spacing: -.01em; line-height: 1.25; }
+.gtx > span { display: block; font-size: 13px; line-height: 1.35; color: var(--ink2); }
+.gwhen { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; }
+.gwhen em { font-style: normal; font-size: 12.5px; color: var(--ink3); }
+.gdate { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px 5px 9px; border-radius: 99px;
+         border: 1.5px dashed var(--line2); color: var(--ink2); font-size: 13px; font-weight: 650; cursor: pointer; white-space: nowrap; }
+.gdate svg { width: 16px; height: 16px; flex: none; }
+.gdate.dated { border-style: solid; background: var(--surface); color: var(--ink); }
+.gdate.anchor { border-color: var(--brand-line); background: var(--brand-soft); color: var(--brand-hi); }
+.gdate input[type=date] { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0;
+                          cursor: pointer; font-size: 16px; }
+.gdate:focus-within { box-shadow: 0 0 0 3px var(--brand-soft); }
+.ggap { grid-column: 1; grid-row: 2; position: relative; z-index: 1; display: grid; place-items: center; height: 42px; }
+.ggap span { padding: 3px 9px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line2); font-size: 12px; font-weight: 700;
+             color: var(--ink2); white-space: nowrap; }
+.gst.now .ggap span { border: 2px solid var(--ph); color: var(--ink); box-shadow: 0 0 0 3px var(--surface); }
+.ghold { display: flex; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--ink2); }
+.ghold svg { width: 20px; height: 20px; flex: none; margin-top: 1px; color: var(--teal); }
+.glegend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-size: 12.5px; color: var(--ink2); }
+.glegend span { display: inline-flex; align-items: center; gap: 7px; }
+.glegend i { width: 22px; height: 4px; border-radius: 2px; background: var(--ph); }
+@media (min-width: 700px) {
+  .gtl { display: flex; margin-top: 20px; }
+  .gst { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 3px; }
+  .gst::before { left: 50%; right: -50%; width: auto; top: 131px; bottom: auto; height: 4px; margin-top: -2px; }
+  .gimg { width: 100%; max-width: 116px; height: 112px; border-radius: 0; background: none; }
+  .gdone { top: 2px; right: 6px; }
+  .gdot { display: block; position: relative; z-index: 1; width: 18px; height: 18px; margin: 10px 0 12px; border-radius: 50%;
+          border: 3.5px solid var(--ink); background: var(--surface); }
+  .gst.past .gdot { background: var(--ink); }
+  .gtx { flex: 1; display: flex; flex-direction: column; align-items: center; align-self: stretch; padding: 0; }
+  .gtx b { font-size: 14.5px; }
+  .gtx > span { font-size: 12.5px; }
+  .gwhen { flex-direction: column; margin-top: auto; padding-top: 8px; }   /* the dates stand in one row under uneven titles */
+  .gdate { gap: 4px; padding: 4px 9px 4px 7px; font-size: 12.5px; }
+  .gdate svg { width: 14px; height: 14px; }
+  .ggap { position: absolute; top: 131px; left: 100%; height: auto; transform: translate(-50%, -50%); z-index: 2; }
+}
+/* stage by stage, what goes wrong */
+.r.gstep { align-items: flex-start; }
+.r.gstep .ic { font-size: 15px; font-weight: 800; }
+.r.gstep .main .s { font-size: 13.5px; line-height: 1.45; }
+/* when to pick */
+.gpick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.gpick figure { margin: 0; padding: 6px 6px 10px; border-radius: 16px; background: var(--surface2); text-align: center; }
+.gpick .gart { display: block; width: 100%; max-width: 160px; aspect-ratio: 1 / 1; margin: 0 auto; }
+.gpick figcaption { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; font-weight: 750; }
+.gpick figcaption svg { width: 17px; height: 17px; }
+.gpick .ok figcaption { color: var(--brand-hi); }
+.gpick .late figcaption { color: var(--red); }
+.gmarks { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 9px; font-size: 14px; }
+.gmarks li { display: flex; align-items: flex-start; gap: 10px; }
+.gmarks li > span { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--brand); color: #fff; font-size: 12px; font-weight: 760;
+                    display: grid; place-items: center; }
+.gmarks li.late > svg { flex: none; width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: var(--red-soft); color: var(--red); }
+table.gkeep { margin: 6px 0 0; font-size: 13.5px; }
+table.gkeep td:first-child { font-weight: 600; white-space: normal; }

@@ -142,7 +142,8 @@
     plate: '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M6.5 12a5.5 5.5 0 0 1 5.5 -5.5"/><path d="M13 14.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0"/><path d="M9.5 16h.01"/>',
     thermo: '<path d="M10 13.5a4 4 0 1 0 4 0v-8.5a2 2 0 0 0 -4 0v8.5"/><path d="M10 9l4 0"/>',
     spore: '<path d="M20 11.1c0 -4.474 -3.582 -8.1 -8 -8.1s-8 3.626 -8 8.1a.9 .9 0 0 0 .9 .9h14.2a.9 .9 0 0 0 .9 -.9"/><path d="M8 16h.01"/><path d="M12 15.5h.01"/><path d="M16 16h.01"/><path d="M10 19.5h.01"/><path d="M14 19.5h.01"/>',
-    branch: '<path d="M17 3v1c-.01 3.352 -1.68 6.023 -5.008 8.014c-3.328 1.99 3.336 -2 .008 -.014c-3.328 1.99 -5 4.662 -5.008 8.014v1"/><path d="M17 21.014v-1c-.01 -3.352 -1.68 -6.023 -5.008 -8.014c-3.328 -1.99 3.336 2 .008 .014c-3.328 -1.991 -5 -4.662 -5.008 -8.014v-1"/><path d="M8 8h8"/><path d="M8 16h8"/>'
+    branch: '<path d="M17 3v1c-.01 3.352 -1.68 6.023 -5.008 8.014c-3.328 1.99 3.336 -2 .008 -.014c-3.328 1.99 -5 4.662 -5.008 8.014v1"/><path d="M17 21.014v-1c-.01 -3.352 -1.68 -6.023 -5.008 -8.014c-3.328 -1.99 3.336 2 .008 .014c-3.328 -1.991 -5 -4.662 -5.008 -8.014v-1"/><path d="M8 8h8"/><path d="M8 16h8"/>',
+    pin: '<path d="M15 4.5l-4 4l-4 1.5l-1.5 1.5l7 7l1.5 -1.5l1.5 -4l4 -4"/><path d="M9 15l-4.5 4.5"/><path d="M14.5 4l5.5 5.5"/>'
   };
   function ic(n, cls) {
     return '<svg' + (cls ? ' class="' + cls + '"' : '') + ' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[n] || '') + '</svg>';
@@ -472,7 +473,7 @@
     var from = view === 'bag' ? bagFrom : view === 'unit' ? unitFrom : '';
     var tab = from ? (from === 'batch' ? batchTab : from === 'list' ? (viaData ? 'data' : 'home') : from === 'activity' ? 'home' : from) : view === 'batches' ? batchTab :
               /^(cult|sub|cultbatch)$/.test(view) && (listFrom === 'data' || view === 'cultbatch' && cultBack === 'data') ? 'data' :
-              view === 'rooms' && roomsFrom === 'alerts' ? 'alerts' : /^(cult|sub$|activity$|rooms$|strains$)/.test(view) ? 'home' : view;
+              view === 'rooms' && roomsFrom === 'alerts' ? 'alerts' : /^(cult|sub$|activity$|rooms$|strains$|guide$)/.test(view) ? 'home' : view;
     document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === tab); });
     $('nav').hidden = view === 'settings' || view === 'cultnew';   // Settings and the batch form have their own way back
     $('#setBtn').hidden = view === 'settings';
@@ -498,6 +499,7 @@
     }
     if (view === 'sub') { renderSub(); if (!overview || Date.now() - overview.at > 5 * 60000) loadOverview(); }
     if (view === 'settings') renderSettings();
+    if (view === 'guide') renderGuide();
     if (view === 'activity') {   // entries from every phone: the tracker reads, refreshed when they are old
       renderActivity();
       if (!overview || Date.now() - overview.at > 5 * 60000) loadOverview();
@@ -674,6 +676,7 @@
   }
   function renderHome() {
     renderCultTiles();
+    renderGuideTiles();
     refreshAlerts();
     var all = on('activity'), list = all ? activity() : events.filter(function (e) { return !e.voided && e.type !== 'void'; }).reverse();
     $('#recentMeta').textContent = all ? 'all phones' : 'this phone';
@@ -2701,6 +2704,108 @@
     return h + '</div>';
   }
 
+  // ---------- grow guide (Home > Guide): what the team needs to know per species; guide.js has the words and pictures ----------
+  // The timeline works out dates: set the date of any one stage and the others follow from the guide's days.
+  var guideId = '';
+  var guidePlan = load('mq_guide_plan', {});   // guide id -> {stage: key of the stage whose date was set, date: yyyy-mm-dd} (this phone)
+  function isoAdd(iso, n) { return localIso(new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10) + n)); }   // calendar days, months and years roll over
+  function gDay(iso) {   // "Sat 20 Dec"; the year too when it is another year and more than 5 months away (January is clear in December)
+    var d = new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)), far = Math.abs(daysAgo(iso)) > 150;
+    return DAYS[d.getDay()].slice(0, 3) + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()] + (far && d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '');
+  }
+  function gDayLabel(day) { return day < 0 ? '~' + (-day) + ' days before' : day === 0 ? 'Day 0' : '~Day ' + day; }
+  // the plan's dates: {day0, at: {stage key: yyyy-mm-dd}, anchor: the stage that was set}, or null when no date is set
+  function guideDates(g) {
+    var p = guidePlan[g.id], st = p && g.stages.filter(function (s) { return s.key === p.stage; })[0];
+    if (!st || !/^\d{4}-\d{2}-\d{2}$/.test(p.date || '')) return null;
+    var day0 = isoAdd(p.date, -st.day), at = {};
+    g.stages.forEach(function (s) { at[s.key] = isoAdd(day0, s.day); });
+    return { day0: day0, at: at, anchor: st.key };
+  }
+  function guideGet() { var g = window.MQGuide && (MQGuide.get(guideId) || MQGuide.list[0]); if (g) guideId = g.id; return g; }
+  function renderGuideTiles() {
+    var el = $('#guideTiles'); if (!el || !window.MQGuide) return;
+    el.innerHTML = MQGuide.list.map(function (g) {
+      return '<button class="tile wide" data-act="guide" data-g="' + esc(g.id) + '"><span class="ic art">' + MQGuide.art('tile') + '</span>' +
+        '<div><b>' + esc(g.name) + '</b><span>' + esc(g.tile) + '</span></div>' + ic('right') + '</button>';
+    }).join('');
+  }
+  function renderGuide() {
+    var g = guideGet(); if (!g) return;
+    var h = backBtn('data-act="home"', 'Home') + pageHead(g.name, esc(g.aka) + ' · <i>' + esc(g.latin) + '</i>');
+    h += '<div class="card ghero">' + MQGuide.art('harvest1') + '<p>' + esc(g.intro) + '</p></div>';
+    h += '<div class="card"><h2>At a glance</h2>' + dl(g.glance.map(function (x) { return [x[0], esc(x[1]), x[2]]; })) + '</div>';
+    h += guidePlanCard(g);
+    h += '<div class="card list"><div class="card-h"><h2>Stage by stage</h2></div><div class="rows">' + g.steps.map(function (x, i) {
+      return '<div class="r gstep"><span class="ic">' + (i + 1) + '</span><div class="main"><b>' + esc(x[0]) + '</b><div class="s">' + esc(x[1]) + '</div></div></div>';
+    }).join('') + '</div></div>';
+    var P = g.pick;
+    h += '<div class="card"><h2>When to pick</h2><div class="gpick">' +
+      '<figure class="ok">' + MQGuide.art('ready') + '<figcaption>' + ic('check') + 'Pick now</figcaption></figure>' +
+      '<figure class="late">' + MQGuide.art('late') + '<figcaption>' + ic('x') + 'Too late</figcaption></figure></div>' +
+      '<ol class="gmarks"><li><span>1</span>' + esc(P.cap) + '</li><li><span>2</span>' + esc(P.stem) + '</li><li class="late">' + ic('x') + esc(P.late) + '</li></ol>' +
+      '<div class="muted" style="margin-top:10px">' + esc(P.keep) + '</div></div>';
+    h += '<div class="card list"><div class="card-h"><h2>What goes wrong</h2></div><div class="rows">' + g.problems.map(function (x) {
+      return '<div class="r gstep"><span class="ic amber">' + ic('alert') + '</span><div class="main"><b>' + esc(x[0]) + '</b><div class="s">' + esc(x[1]) + '</div></div></div>';
+    }).join('') + '</div></div>';
+    h += '<div class="card"><h2>How long things keep</h2><table class="nums gkeep"><thead><tr><th></th><th>Room temp.</th><th>Cold</th></tr></thead><tbody>' +
+      g.keeps.map(function (x) { return '<tr><td>' + esc(x[0]) + '</td><td>' + esc(x[1] || '-') + '</td><td>' + esc(x[2] || '-') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+    h += '<div class="hint center" style="margin:4px 8px 0">' + esc(g.source) + '</div>';
+    $('#v-guide').innerHTML = h;
+  }
+  // the timeline, with a date under every stage once one is set
+  function guidePlanCard(g) {
+    var P = guideDates(g), today = localIso(new Date()), S = g.stages, cur = -2;
+    if (P) { cur = -1; S.forEach(function (s, i) { if (P.at[s.key] <= today) cur = i; }); }   // the last stage reached; -1 = not started
+    var h = '<div class="card gplan" id="gPlan"><div class="card-h"><h2>Timeline and dates</h2>' +
+      (P ? '<button class="btn line small fit" data-act="guideClear">Clear dates</button>' : '') + '</div>';
+    if (!P) h += '<div class="muted">Tap <b>Set date</b> on any stage, such as the day the bags are inoculated or the day you want the first harvest. ' +
+      'The other dates are worked out from it.</div>';
+    else {
+      var a = S.filter(function (s) { return s.key === P.anchor; })[0], dn = dayGap(P.day0, today), nx = S[cur + 1], ph, txt;
+      if (cur < 0) { ph = S[0].to; txt = 'Starts ' + relDays(P.at[S[0].key]) + ': ' + S[0].title; }
+      else if (P.at[S[cur].key] === today) { ph = S[cur].to || S[cur - 1].to; txt = 'Today: ' + S[cur].title; }
+      else if (!nx) { ph = S[cur - 1].to; txt = S[cur].title + ': ' + relDays(P.at[S[cur].key]); }
+      else { ph = S[cur].to; txt = g.phases[ph] + '. Next: ' + nx.title + ', ' + relDays(P.at[nx.key]); }
+      h += '<div class="muted">Dates worked out from <b>' + esc(a.title + ': ' + gDay(P.at[a.key])) + '</b>. Tap any date to change it.</div>' +
+        '<div class="gnow ph-' + esc(ph) + '"><i></i><b>' + esc(dn >= 0 ? 'Day ' + dn : -dn + ' days before day 0') + '</b><span>' + esc(txt) + '</span></div>';
+    }
+    h += '<ol class="gtl">' + S.map(function (s, i) {
+      var d = P && P.at[s.key], nx = S[i + 1], anchor = P && P.anchor === s.key;
+      return '<li class="gst' + (s.to ? ' ph-' + s.to : '') + (d && d <= today ? ' past' : '') + (P && i === cur && nx ? ' now' : '') + '">' +
+        '<div class="gimg">' + MQGuide.art(s.art) + (d && d <= today ? '<span class="gdone">' + ic('check') + '</span>' : '') + '</div>' +
+        '<span class="gdot"></span>' +
+        '<div class="gtx"><small>' + esc(gDayLabel(s.day)) + '</small><b>' + esc(s.title) + '</b>' + (s.sub ? '<span>' + esc(s.sub) + '</span>' : '') +
+          '<div class="gwhen"><label class="gdate' + (d ? ' dated' : '') + (anchor ? ' anchor' : '') + '">' + ic(anchor ? 'pin' : 'cal') + '<span>' + esc(d ? gDay(d) : 'Set date') + '</span>' +
+          '<input type="date" data-gstage="' + esc(s.key) + '" value="' + esc(d || '') + '" aria-label="' + esc(s.title + ': date') + '"></label>' +
+          (d ? '<em>' + esc(relDays(d)) + '</em>' : '') + '</div></div>' +
+        (nx ? '<div class="ggap"><span>' + (P && i === cur ? 'day ' + dayGap(d, today) + ' of ' + (nx.day - s.day) : '~' + (nx.day - s.day) + ' days') +
+          '</span></div>' : '') + '</li>';
+    }).join('') + '</ol>';
+    var hd = P && P.at[g.hold.stage];
+    h += '<div class="ghold">' + ic('fridge') + '<div>' + esc(hd ?
+      'If the bags cannot go to fruiting on time: a fully colonised bag keeps about ' + g.hold.room + ' days at room temperature (open it by ' +
+        gDay(isoAdd(hd, g.hold.room)) + ') or about ' + g.hold.cold + ' days in the cold (by ' + gDay(isoAdd(hd, g.hold.cold)) + '). The harvests move back by the days it waits.' :
+      'A fully colonised bag can wait about ' + g.hold.room + ' days at room temperature, or about ' + g.hold.cold + ' days in the cold, before it is opened. ' +
+        'The harvests move back by the days it waits.') + '</div></div>';
+    h += '<div class="glegend">' + Object.keys(g.phases).map(function (k) { return '<span class="ph-' + k + '"><i></i>' + esc(g.phases[k]) + '</span>'; }).join('') + '</div>';
+    return h + '</div>';
+  }
+  function redrawGuidePlan() { var el = $('#gPlan'), g = guideGet(); if (el && g) el.outerHTML = guidePlanCard(g); }
+  // a date picked on the timeline: that stage is now the one the others are worked out from
+  document.addEventListener('change', function (ev) {
+    var t = ev.target;
+    if (!t || !t.getAttribute || !t.getAttribute('data-gstage') || !/^\d{4}-\d{2}-\d{2}$/.test(t.value)) return;   // cleared: keep the dates
+    guidePlan[guideId] = { stage: t.getAttribute('data-gstage'), date: t.value };
+    save('mq_guide_plan', guidePlan);
+    redrawGuidePlan();
+  });
+  // computer browsers open the calendar only from its small icon: open it from anywhere on the date (a phone opens its own on a tap)
+  document.addEventListener('click', function (ev) {
+    var t = ev.target;
+    if (t && t.getAttribute && t.getAttribute('data-gstage') && t.showPicker && matchMedia('(pointer: fine)').matches) { try { t.showPicker(); } catch (e) {} }
+  });
+
   // open a culture batch or unit from a link: known here -> open; else ask the tracker
   function openRef(ref) {
     var id = batchOf(ref);
@@ -3587,6 +3692,8 @@
     if (act === 'roomsRefresh') return loadRooms(true);
     if (act === 'roomAdd') return addRoomReading(+t.dataset.ri);
     if (act === 'strains') return show('strains');
+    if (act === 'guide') { guideId = t.dataset.g || ''; return show('guide'); }
+    if (act === 'guideClear') { delete guidePlan[guideId]; save('mq_guide_plan', guidePlan); return redrawGuidePlan(); }
     // ----- trial features -----
     if (act === 'activity') return show('activity');
     if (act === 'actPhone') { actPhone = t.dataset.v || ''; return renderActivity(); }
@@ -4083,11 +4190,12 @@
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(function () {});
   updateSyncUi();
   autoRemove();
-  // labels.html links here for species defaults (#settings) and back to Substrate (#sub); #agar / #lc / #spawn open those lists
+  // labels.html links here for species defaults (#settings) and back to Substrate (#sub); #agar / #lc / #spawn open those lists;
+  // #guide opens the grow guide
   var HASH_KIND = { '#spores': 'SR', '#agar': 'AG', '#lc': 'LC', '#spawn': 'SP' };
   if (HASH_KIND[location.hash]) curKind = HASH_KIND[location.hash];
   show(location.hash === '#settings' ? 'settings' : location.hash === '#sub' ? 'sub' : HASH_KIND[location.hash] ? 'cult' :
-       location.hash === '#rooms' && on('rooms') ? 'rooms' : location.hash === '#strains' && on('strains') ? 'strains' : 'home');
+       location.hash === '#rooms' && on('rooms') ? 'rooms' : location.hash === '#strains' && on('strains') ? 'strains' : location.hash === '#guide' ? 'guide' : 'home');
   // check batches scanned offline, then tell the user about any the tracker does not know
   checkBatches(function () { setTimeout(alertMissing, 300); });
   sync();

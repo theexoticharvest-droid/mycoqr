@@ -13,7 +13,7 @@
 <!-- light / dark before the first paint (Settings > Appearance; Auto follows the phone) -->
 <script>try { var t = JSON.parse(localStorage.getItem('mq_cfg') || '{}').theme || 'auto';
   document.documentElement.setAttribute('data-theme', t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'); } catch (e) {}</script>
-<link rel="stylesheet" href="app.css?v=20">
+<link rel="stylesheet" href="app.css?v=21">
 </head>
 <body class="app">
 
@@ -90,6 +90,10 @@
       </button>
     </div>
 
+    <!-- grow guides: what the team needs to know per species, with a timeline that works out dates (guide.js) -->
+    <h2 class="sec">Guide</h2>
+    <div class="tiles" id="guideTiles"></div>
+
     <div class="card list">
       <div class="card-h"><h2>Recent activity</h2><span class="meta" id="recentMeta">this phone</span></div>
       <div class="rows" id="recent"></div>
@@ -130,6 +134,8 @@
   <!-- Rooms: day averages per room; Strains: culture lines (trial features) -->
   <section class="view" id="v-rooms"></section>
   <section class="view dash" id="v-strains"></section>
+  <!-- Guide: one species' grow guide, its timeline and date planner -->
+  <section class="view" id="v-guide"></section>
 
   <!-- Agar, liquid culture and spawn run: list, one batch, one plate / jar / bag, new batch -->
   <section class="view" id="v-cult"></section>
@@ -174,7 +180,7 @@
       <div class="muted" id="syncLine" style="margin-top:8px;font-weight:600"></div>
       <button class="btn line small" id="syncNow">Sync now</button>
     </div>
-    <div class="hint" style="text-align:center">MycoQR v19</div>
+    <div class="hint" style="text-align:center">MycoQR v21</div>
   </section>
 
   <!-- Settings -->
@@ -241,7 +247,8 @@
 
 <script src="vendor/jsQR.js"></script>
 <script src="defaults.js"></script>
-<script src="labelkit.js?v=20"></script>
-<script src="app.js?v=20"></script>
+<script src="labelkit.js?v=21"></script>
+<script src="guide.js?v=21"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>
