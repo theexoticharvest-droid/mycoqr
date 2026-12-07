@@ -644,3 +644,11 @@ body.page { background: var(--bg); }
 .gmarks li.late > svg { flex: none; width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: var(--red-soft); color: var(--red); }
 table.gkeep { margin: 6px 0 0; font-size: 13.5px; }
 table.gkeep td:first-child { font-weight: 600; white-space: normal; }
+
+/* ---------- the move to the new address (2026-12): Home on the old address only ---------- */
+.movenote { border: 2px solid var(--brand-line); }
+.movenote h2 { margin: 0 0 4px; }
+.movenote p { margin: 6px 0 0; font-size: 14.5px; line-height: 1.45; color: var(--ink2); }
+.movenote p.warn { color: var(--red); font-weight: 600; }
+.movenote .btn { margin-top: 12px; }
+.movenote .hint { margin-top: 8px; }

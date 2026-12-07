@@ -2,7 +2,7 @@
   "name": "MycoQR",
   "short_name": "MycoQR",
   "description": "Agar to harvest tracker: scan plate, jar and bag labels and log every stage.",
-  "start_url": "./index.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

@@ -20,6 +20,24 @@
   // ---------- storage ----------
   function load(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
   function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
+  // The move to the new address (2026-12): the old address's "Open the new address" button brings this phone's settings in the
+  // link (#move=...). Taken once, and only what this address does not have yet. Never the phone's name or the costs passcode.
+  var MOVE_KEYS = ['mq_species_defaults', 'mq_label_form'];
+  function obj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+  var movedIn = (function () {
+    var m = /^#move=(.+)$/.exec(location.hash);
+    if (!m) return false;
+    history.replaceState(null, '', location.pathname + location.search);
+    try {
+      var d = JSON.parse(decodeURIComponent(m[1])), got = false;
+      if (obj(d) && obj(d.cfg) && localStorage.getItem('mq_cfg') == null) {
+        delete d.cfg.device; delete d.cfg.costKey;
+        localStorage.setItem('mq_cfg', JSON.stringify(d.cfg)); got = true;
+      }
+      MOVE_KEYS.forEach(function (k) { if (obj(d) && obj(d[k]) && localStorage.getItem(k) == null) { localStorage.setItem(k, JSON.stringify(d[k])); got = true; } });
+      return got;
+    } catch (e) { return false; }
+  })();
   // id -> {species, inoc, days, spawn, bags, status, seenAt, syncedAt}
   // status: 'ok' = confirmed in the tracker, 'unchecked' = scanned offline, 'missing' = tracker says it does not exist
   var batches = load('mq_batches', {});
@@ -674,7 +692,34 @@
            e.type === 'mix' ? 'Mix pH ' + e.ph : e.type === 'progress' ? pre + e.reason :
            e.type === 'used' ? pre + usedText(e) : pre + (e.reason === 'Used up' || /^Finished/.test(e.reason || '') ? e.reason : 'Discarded - ' + e.reason);
   }
+  // ---------- the move to the new address (2026-12) ----------
+  // Owner 2026-12-07: the GitHub repo goes private, so the app moves from GitHub Pages to Cloudflare Pages (free). Each address
+  // keeps its own storage, so on the old address Home shows where the app went, and its button opens the new address with this
+  // phone's settings (see movedIn). Entries not sent yet must go first: they would stay behind.
+  var NEW_HOME = 'https://tfc-mycoqr.pages.dev/';
+  var OLD_HOME = /(^|\.)github\.io$/.test(location.hostname);
+  function moveLink() {
+    var keep = {}, c = JSON.parse(JSON.stringify(cfg));
+    delete c.device; delete c.costKey;
+    keep.cfg = c;
+    MOVE_KEYS.forEach(function (k) { var v = load(k, null); if (v) keep[k] = v; });
+    return NEW_HOME + '#move=' + encodeURIComponent(JSON.stringify(keep));
+  }
+  function renderMoveNote(test) {
+    var el = $('#moveNote'); if (!el) return;
+    if (!OLD_HOME && !test) { el.innerHTML = ''; return; }
+    var n = pending().length, k = held().length;
+    el.innerHTML = '<div class="card movenote"><h2>MycoQR has moved</h2>' +
+      '<p>Open the new address on this phone, add it to the home screen and use only that from now on. Then remove this old icon.</p>' +
+      (cfg.device ? '<p>Give the phone the same name there: <b>' + esc(cfg.device) + '</b>' + (cfg.costKey ? ', and type the costs passcode again' : '') + '.</p>' : '') +
+      (k ? '<p class="warn">' + k + ' held entries (their batch is not in the tracker) stay on this address.</p>' : '') +
+      (n ? '<p class="warn">' + n + ' entries are not sent yet. Connect to the internet and wait until they are sent: they cannot move.</p>' +
+           '<button class="btn" disabled>Send the entries first</button>'
+         : '<a class="btn" href="' + esc(moveLink()) + '">Open the new address</a>') +
+      '<div class="hint center">' + esc(NEW_HOME.replace(/^https:\/\//, '').replace(/\/$/, '')) + '</div></div>';
+  }
   function renderHome() {
+    renderMoveNote();
     renderCultTiles();
     renderGuideTiles();
     refreshAlerts();
@@ -3954,6 +3999,7 @@
       (k ? ' ' + k + ' held: their batch is not confirmed in the tracker yet.' : '');
     $('#deviceLine').textContent = cfg.device ? 'Saved on this phone. Recorded with each entry.' : 'Required before entries can go to the tracker.';
     $('#deviceLine').style.color = cfg.device ? '' : 'var(--red)';
+    if (OLD_HOME) renderMoveNote();   // the move button waits for unsent entries
   }
   function sync(loud) {
     updateSyncUi();
@@ -4186,6 +4232,7 @@
   // ---------- boot ----------
   // used for testing
   window.MycoQR = { openCode: openCode, parseCode: parseCode, autoRemove: autoRemove, checkBatches: checkBatches, alertMissing: alertMissing,
+                    moveLink: moveLink, renderMoveNote: renderMoveNote,
                     computeAlerts: computeAlerts, loadOverview: loadOverview, loadCult: loadCult, unitStatus: unitStatus,
                     nextFlush: nextFlush, flushGap: flushGap, bagBe: bagBe, activity: activity, lineOf: lineOf, board: board,
                     riskList: riskList, keptOf: keptOf, roomTarget: roomTarget, roomAlerts: roomAlerts, strainsData: strainsData, bagState: bagState,
@@ -4202,6 +4249,7 @@
   if (HASH_KIND[location.hash]) curKind = HASH_KIND[location.hash];
   show(location.hash === '#settings' ? 'settings' : location.hash === '#sub' ? 'sub' : HASH_KIND[location.hash] ? 'cult' :
        location.hash === '#rooms' && on('rooms') ? 'rooms' : location.hash === '#strains' && on('strains') ? 'strains' : location.hash === '#guide' ? 'guide' : 'home');
+  if (movedIn) setTimeout(function () { toast(cfg.device ? 'Settings brought over' : 'Settings brought over. Now name this phone: Settings, top right'); }, 700);
   // check batches scanned offline, then tell the user about any the tracker does not know
   checkBatches(function () { setTimeout(alertMissing, 300); });
   sync();
