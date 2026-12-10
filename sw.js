@@ -1,5 +1,5 @@
 // MycoQR service worker: lets the app open with no signal. Network first, cached copy as fallback.
-var CACHE = 'mycoqr-v23';
+var CACHE = 'mycoqr-v24';
 var SHELL = ['./', 'index.html', 'app.js', 'guide.js', 'defaults.js', 'labels.html', 'print.html', 'labelkit.js', 'labelkit.css', 'app.css', 'vendor/jsQR.js', 'vendor/qrcode.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'apple-touch-icon.png', 'fonts/poppins-400.ttf', 'fonts/poppins-500.ttf', 'fonts/poppins-700.ttf'];
 
 // Cloudflare Pages answers index.html and labels.html with a redirect (to / and /labels), and a page must not be opened from

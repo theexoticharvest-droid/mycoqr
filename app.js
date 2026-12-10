@@ -296,7 +296,7 @@
     var wasOk = b.status === 'ok';
     b.species = j.batch.species || b.species || ''; b.inoc = j.batch.inoc || b.inoc || '';
     b.days = j.batch.days || b.days || 0; b.spawn = j.batch.spawn || b.spawn || '';
-    b.bags = Math.max(j.batch.bags || 0, b.bags || 0);
+    b.bags = j.batch.bags || b.bags || 0;   // the tracker's count wins (a phone's own could be too high, see overCount)
     ['kind', 'recipe', 'volume', 'weight', 'gen', 'notes', 'stored', 'mix'].forEach(function (k) { if (j.batch[k] != null && j.batch[k] !== '') b[k] = j.batch[k]; });
     b.status = 'ok'; b.seenAt = b.seenAt || Date.now();
     batches[id] = b;
@@ -306,15 +306,50 @@
     return true;
   }
 
+  // ---------- bag numbers above the batch's count ----------
+  // Owner 2026-12-10: "Batch had 5 bags. We entered 6th bag too. Option to update came. And on rechecking, Total count came to 6."
+  // The tracker's count is the truth: a bag, plate or jar numbered above it does not exist. It is not opened for logging, and
+  // the phone's own count never grows past the tracker's. One that already has entries (logged before this, or offline) still
+  // opens, only to delete them, and entries for it are held instead of sent.
+  function overCount(bag) { var b = batches[batchOf(bag)]; return !!b && b.status === 'ok' && b.bags > 0 && bagNo(bag) > b.bags; }
+  function hasEntries(bag) {
+    var r = (remote[batchOf(bag)] || {})[bag];
+    return !!r && !!((r.harvests || []).length || r.fruiting || r.pinning || r.discard || r.contam || (r.checks || []).length || (r.log || []).length) ||
+           events.some(function (e) { return e.bag === bag && !e.voided && e.type !== 'void'; });
+  }
+  // the numbers of a batch above its count that have entries
+  function strayBags(id) {
+    var out = {};
+    Object.keys(remote[id] || {}).forEach(function (x) { out[x] = 1; });
+    events.forEach(function (e) { if (e.batch === id && e.bag) out[e.bag] = 1; });
+    return Object.keys(out).filter(function (x) { return overCount(x) && hasEntries(x); }).sort(function (a, z) { return bagNo(a) - bagNo(z); });
+  }
+  // how a wrong count is corrected: a substrate batch in its sheet row, a culture batch in the app
+  function countFix(k) { return k ? 'change the number of ' + KINDS[k].unit + 's with Edit details on its batch page' : 'correct "Bags Inoculated" for it in the Grow Room tab'; }
+  function noSuchBag(bag) {
+    var id = batchOf(bag), k = kindOf(id), u = k ? KINDS[k].unit : 'bag', n = (batches[id] || {}).bags || 0;
+    if (navigator.vibrate) navigator.vibrate([60, 80, 60]);
+    alert(id + ' has ' + plural(n, u) + ', so there is no ' + u + ' ' + pad(bagNo(bag)) + '.\n\nCheck the number on the label. If the batch really has more ' + u + 's, ' +
+          countFix(k) + ' first.');
+  }
+  function strayNote(bag) {
+    var id = batchOf(bag), k = kindOf(id), u = k ? KINDS[k].unit : 'bag';
+    return '<div class="note red">' + esc(id) + ' has ' + esc(plural((batches[id] || {}).bags || 0, u)) + ', so ' + u + ' ' + esc(pad(bagNo(bag))) + ' should not exist: ' +
+      'nothing more can be logged for it. Delete its entries below (one logged on another phone: on that phone, or its row in the Entries tab). ' +
+      'If the batch really has more ' + u + 's, ' + esc(countFix(k)) + '.</div>';
+  }
+
   var looking = false;
   function openCode(text) {
     var c = parseCode(text);
     if (!c) { toast('Not a MycoQR code'); return false; }
     if (looking) return false;
-    var b = batches[c.batch];
+    var b = batches[c.batch], known = b && b.status === 'ok';
+    function stray() { return overCount(c.bag) && !hasEntries(c.bag); }
     function open() {
       var x = batches[c.batch];
-      x.bags = Math.max(x.bags || 0, bagNo(c.bag)); x.seenAt = Date.now();
+      if (x.status !== 'ok') x.bags = Math.max(x.bags || 0, bagNo(c.bag));   // not checked yet: the tracker's count takes over once it answers
+      x.seenAt = Date.now();
       persist();
       if (navigator.vibrate) navigator.vibrate(40);
       showBag(c.bag, 'scan');
@@ -325,15 +360,15 @@
       batches[c.batch] = x;
       open();
     }
-    if (b && b.status === 'ok') {
+    if (known && !stray()) {
       open();
       if (navigator.onLine) lookup(c.batch).then(function (j) {   // refresh what other phones have logged (not while a weight is being typed)
         if (takeLookup(c.batch, j) && currentBag === c.bag && (onView('bag') || onView('unit')) && !editing('bag') && !editing('unit')) showBag(c.bag);
       }).catch(function () {});
       return true;
     }
-    if (!navigator.onLine) { offline(); return true; }
-    looking = true; toast('Checking tracker…');
+    if (!navigator.onLine) { if (known) { noSuchBag(c.bag); return false; } offline(); return true; }
+    looking = true; toast('Checking tracker…');   // a number above the count is checked again first: the count may just have been corrected
     lookup(c.batch).then(function (j) {
       looking = false;
       if (!takeLookup(c.batch, j)) {
@@ -343,21 +378,28 @@
               'Add it from the Labels page (Send to Print, then Add to tracker) before logging its bags.'));
         return;
       }
+      if (stray()) { noSuchBag(c.bag); return; }
       open(); sync();
-    }).catch(function () { looking = false; offline(); });
+    }).catch(function () { looking = false; if (known) noSuchBag(c.bag); else offline(); });
     return true;
   }
   // Bulk scanner: get a scanned label's batch ready for logging, as openCode does, without opening the bag.
-  // cb(true): known, looked up, or held unchecked with no internet; cb(false): the tracker does not have the batch.
+  // cb(true): known, looked up, or held unchecked with no internet; cb(false): the tracker does not have the batch;
+  // cb(false, true): the batch has no bag with that number, and the phone has been told so.
   function prepBatch(c, cb) {
     var b = batches[c.batch];
-    function keep() { var x = batches[c.batch]; x.bags = Math.max(x.bags || 0, bagNo(c.bag)); x.seenAt = Date.now(); persist(); cb(true); }
+    function keep() {
+      if (overCount(c.bag)) { noSuchBag(c.bag); return cb(false, true); }
+      var x = batches[c.batch];
+      if (x.status !== 'ok') x.bags = Math.max(x.bags || 0, bagNo(c.bag));
+      x.seenAt = Date.now(); persist(); cb(true);
+    }
     function offline() {
       var x = batches[c.batch] || { species: '', inoc: '', days: 0, spawn: '', bags: 0, kind: kindOf(c.batch) };
       if (x.status !== 'ok' && x.status !== 'missing') { applyInfo(x, c.info); x.status = 'unchecked'; }
       batches[c.batch] = x; keep();
     }
-    if (b && b.status === 'ok') return keep();
+    if (b && b.status === 'ok' && !(overCount(c.bag) && navigator.onLine)) return keep();   // a number above the count: ask the tracker first
     if (!navigator.onLine) return offline();
     lookup(c.batch).then(function (j) {
       if (!takeLookup(c.batch, j)) { updateSyncUi(); return cb(false); }
@@ -571,14 +613,15 @@
             bagFrom === 'batch' ? backBtn('data-batch="' + esc(id) + '"', id) : bagFrom === 'data' ? backBtn('data-act="batches"', 'Data') :
             bagFrom === 'activity' ? backBtn('data-act="activity"', 'Activity') :
             bagFrom === 'cult' && bagCult ? backBtn('data-cbatch="' + esc(bagCult) + '"', bagCult) : backBtn('data-act="scan"', 'Scan next bag');
-    h += batchNotes('Batch ' + id, b.status, 'Add it from the Labels page.');
+    var over = overCount(bag);   // numbered above the batch's count: nothing to log, only entries to delete
+    h += batchNotes('Batch ' + id, b.status, 'Add it from the Labels page.') + (over ? strayNote(bag) : '');
     if (risk) h += riskCard(risk);
     var steps = [{ label: 'Inoculated', at: b.inoc, icon: 'inoc' }, { label: 'Fruiting', at: fruiting ? fruiting.ts : null, icon: 'sprout' }];
     if (on('pinning')) steps.push({ label: 'Pins', at: pin ? pin.ts : null, icon: 'sprout' });
     steps.push({ label: harvests.length > 1 ? harvests.length + ' harvests' : 'Harvest', at: firstH, icon: 'harvest' },
                { label: discard ? (fin ? 'Finished' : 'Discarded') : 'Done', at: discard ? discard.ts : null, icon: 'check', lost: !!discard && !fin });
     h += '<div class="card"><div class="idrow"><p class="bigid">' + esc(bag) + '</p>' + pill(cap(SUB_NAMES[cat]), CAT_TONE[cat]) + '</div>' +
-      '<div class="muted">' + esc((shortSpecies(b.species) || 'Species not known yet') + (b.bags ? ' - bag ' + bagNo(bag) + ' of ' + b.bags : '')) + '</div>' +
+      '<div class="muted">' + esc((shortSpecies(b.species) || 'Species not known yet') + (b.bags ? over ? ' - not one of its ' + plural(b.bags, 'bag') : ' - bag ' + bagNo(bag) + ' of ' + b.bags : '')) + '</div>' +
       timeline(steps) +
       dl([['Total yield', esc(kg(total)), harvests.length ? harvests.length + ' flush' + (harvests.length === 1 ? '' : 'es') : 'nothing logged yet'],
           nf && nf.at ? ['Next flush', esc(fmtDate(nf.at)), relDays(nf.at) + ' - ' + (nf.gap.learned ? 'your bags: ' + nf.gap.days + ' days apart' : 'first guess, ' + nf.gap.days + ' days')] :
@@ -599,7 +642,7 @@
            (discard.note ? ' - ' + esc(discard.note) : '') + '</div>' +
            (discard.ro ? '<div class="hint" style="margin-top:6px">Logged in the tracker - change it in the sheet.</div>' :
                          '<button class="btn line small" data-act="void" data-id="' + esc(discard.id) + '">Undo discard</button>') + '</div>';
-    } else {
+    } else if (!over) {
       // the usual next step is the big button; the rest fold open
       var gradeRow = on('grade') ? '<div class="gradeline"><span>Grade</span>' + chips('grade', GRADES) + '</div>' : '';
       var harvestForm = '<input class="big" type="number" id="g" inputmode="decimal" min="0" step="0.1" placeholder="grams">' + gradeRow +
@@ -622,7 +665,7 @@
         actFold('bin', 'red', keepOn ? 'Contamination or discard' : 'Discard this bag', keepOn ? 'Keep and watch it, or discard it' : 'Contamination, stall or finished', discardForm)
           .replace('<details class="act">', '<details class="act" id="contamFold">') + '</div>';
     }
-    if (on('cloneBag') && (harvests.length || fruiting) && cat !== 'lost') h += cloneCard(bag);
+    if (on('cloneBag') && (harvests.length || fruiting) && cat !== 'lost' && !over) h += cloneCard(bag);
 
     if (harvests.length) {
       h += '<div class="card list"><div class="card-h"><h2>Harvests</h2><span class="meta">' + esc(kg(total)) + '</span></div><div class="rows">' +
@@ -1178,7 +1221,15 @@
   // what the tracker knows about each bag feeds bagState(), same as a single-batch lookup
   function applyOverview() {
     if (!overview) return;
-    overview.batches.forEach(function (b) { remote[b.batch] = overview.bags[b.batch] || {}; });
+    var fixed = false;
+    overview.batches.forEach(function (b) { remote[b.batch] = overview.bags[b.batch] || {}; fixed = takeCount(b) || fixed; });
+    if (fixed) persist();
+  }
+  // the tracker's count replaces a wrong one on this phone (until 2026-12-10, opening bag 6 of a batch of 5 made it 6 here)
+  function takeCount(b) {
+    var x = batches[b.batch];
+    if (!x || x.status !== 'ok' || !(b.bags > 0) || x.bags === b.bags) return false;
+    x.bags = b.bags; return true;
   }
   // GET ?overview=1 -> {ok, batches: [...], bags: {...}}
   function loadOverview(loud) {
@@ -1284,6 +1335,15 @@
            e.reason === 'Used up' || /^Finished/.test(e.reason || '') ? 'finished' : 'discarded - ' + e.reason;
   }
   var batchBack = '', batchTab = 'data', currentSubBatch = null;
+  // numbers above the batch's count that have entries: open one to see and delete them
+  function strayCard(id, attr) {
+    var list = strayBags(id), k = kindOf(id), U = k ? KINDS[k].Unit : 'Bag';
+    if (!list.length) return '';
+    return '<div class="card list warnbox"><div class="card-h"><h2>' + ic('alert') + 'Not in this batch</h2></div><div class="rows">' + list.map(function (x) {
+      return row({ title: U + ' ' + pad(bagNo(x)), sub: esc('Has entries, but the batch has ' + plural((batches[id] || {}).bags || 0, U.toLowerCase())), icon: 'alert', tone: 'amber',
+                   attr: 'data-' + attr + '="' + esc(x) + '"', chev: true });
+    }).join('') + '</div></div>';
+  }
   function showBatch(id) {
     var b = batches[id]; if (!b) return;
     if (!onView('batches') && !onView('bag')) {   // back to where the batch was opened from (Substrate, a lineage link, or Data)
@@ -1323,7 +1383,7 @@
           cond ? ['Rooms', esc(cond), 'daily averages while the bags were there', true] : null,
           lotsCell(id), costCell(id),
           ['Spawn', b.spawn ? linkIds(b.spawn) : '-', '', true]]) + '</div>' +
-      batchActs(id, s, open, pinTodo) +
+      batchActs(id, s, open, pinTodo) + strayCard(id, 'bag') +
       '<div class="card list"><div class="card-h"><h2>Bags</h2><span class="meta unitsMeta">' + (b.bags || 0) + '</span></div><div class="rows">' + rows + '</div></div>' +
       '<button class="btn redline small" data-act="delBatch" data-id="' + esc(id) + '">' + ic('bin') + 'Delete batch from this phone</button>' +
       '<div class="hint center" style="margin-top:8px">' + mine + ' entr' + (mine === 1 ? 'y' : 'ies') + ' on this phone. The tracker copy is not touched.</div>';
@@ -2142,7 +2202,9 @@
 
   function applyCult(k) {
     if (!cult[k]) return;
-    cult[k].batches.forEach(function (b) { remote[b.batch] = cult[k].bags[b.batch] || {}; });
+    var fixed = false;
+    cult[k].batches.forEach(function (b) { remote[b.batch] = cult[k].bags[b.batch] || {}; fixed = takeCount(b) || fixed; });
+    if (fixed) persist();
   }
   // GET ?lc=1 / ?spawn=1 -> {ok, batches: [...], bags: {...}}
   function loadCult(k, loud) {
@@ -3086,7 +3148,7 @@
              backBtn('data-act="cultList"', K.name)) + batchNotes(id, status, 'Add it under ' + K.name + ' > New batch.') +
       '<div class="card"><div class="idrow"><p class="bigid">' + esc(id) + '</p>' + top + '</div>' + headHtml(id) +
       '<div class="muted">' + esc(cultLine(b, k, null)) + '</div>' + stageBar(n, CULT_NAMES, true) + dl(cultCells(b, k, null, !active || ready === active)) + '</div>' +
-      '<div class="card list"><div class="card-h"><h2>' + K.Unit + 's</h2><span class="meta unitsMeta">' + active + ' active</span></div><div class="rows">' +
+      strayCard(id, 'unit') + '<div class="card list"><div class="card-h"><h2>' + K.Unit + 's</h2><span class="meta unitsMeta">' + active + ' active</span></div><div class="rows">' +
         (rows || noneRow('No ' + K.unit + 's - set how many under Edit details')) + '</div></div>' +
       '<div class="card list">' +
         (active ? actFold('step', 'blue', 'Update all active ' + K.unit + 's', K.Unit + 's in a batch usually grow together: pick the stage once',
@@ -3114,11 +3176,13 @@
     var h = unitFrom === 'scan' ? backBtn('data-act="scan"', 'Scan next') : unitFrom === 'alerts' ? backBtn('data-act="today"', 'Today') :
             unitFrom === 'home' ? backBtn('data-act="home"', 'Home') : unitFrom === 'activity' ? backBtn('data-act="activity"', 'Activity') :
             backBtn('data-cbatch="' + esc(id) + '"', id);
-    h += batchNotes(id, status, 'Add it under ' + K.name + ' > New batch; entries stay on this phone until then.');
+    var over = overCount(unit);
+    h += batchNotes(id, status, 'Add it under ' + K.name + ' > New batch; entries stay on this phone until then.') + (over ? strayNote(unit) : '');
     h += '<div class="card"><div class="idrow"><p class="bigid">' + esc(unit) + '</p>' + pill(st.label, unitTone(st)) + '</div>' + headHtml(id) +
       '<div class="muted">' + esc(cultLine(b, k, unit)) + '</div>' + timeline(unitSteps(k, b, unit, st)) + dl(cultCells(b, k, unit, st.ready || st.done)) + '</div>';
     var printRow = k === 'SR' ? '' : row({ button: true, attr: 'data-act="sendPrintUnit"', icon: 'printer', tone: 'green', title: 'Send this ' + K.unit + '\'s label to Print' });
-    if (!st.done) {
+    if (over) { /* numbered above the count: nothing to log */ }
+    else if (!st.done) {
       var next = nextStage(K, st);
       // where a unit can go: spawn into substrate, LC into spawn, a plate into agar, LC or spawn
       var optsOf = function (kk) { return cultBatches(kk).map(function (x) { return '<option value="' + esc(x.batch) + '">' + esc(shortSpecies(x.species) + ' ' + KINDS[kk].word) + '</option>'; }).join(''); };
@@ -3552,7 +3616,9 @@
   var cultSaving = false;
   function postCult(k, b, stage, remember, editing) {
     if (cultSaving) return;
-    if (!editing && cultBatches(k).some(function (x) { return x.batch === b.batch; }) && !confirm(b.batch + ' already exists. Update its details?')) return;
+    var there = !editing && cultBatches(k).filter(function (x) { return x.batch === b.batch; })[0];
+    if (there && !confirm(b.batch + ' already exists' + (there.bags > 0 && Number(there.bags) !== Number(b.bags) ?
+          ' with ' + plural(Number(there.bags), KINDS[k].unit) + ', and this changes it to ' + plural(Number(b.bags), KINDS[k].unit) : '') + '. Update its details?')) return;
     if (!navigator.onLine) { toast('Needs internet to save to the tracker'); return; }
     remember();
     cultSaving = true; toast('Saving…');
@@ -3985,18 +4051,22 @@
 
   // ---------- sync (optional) ----------
   var syncing = false;
-  function okBatch(e) { var b = batches[e.batch]; return !!b && b.status === 'ok'; }
+  // an entry for a bag above the batch's count is held too (a delete still goes)
+  function okBatch(e) { var b = batches[e.batch]; return !!b && b.status === 'ok' && (!e.bag || e.type === 'void' || !overCount(e.bag)); }
   // unsent entries of batches confirmed in the tracker; entries of other batches are held
   function pending() { return events.filter(function (e) { return !e.synced && okBatch(e); }); }
-  function held() { return events.filter(function (e) { return !e.synced && !okBatch(e) && e.type !== 'void'; }); }
+  function held() { return events.filter(function (e) { return !e.synced && !okBatch(e) && e.type !== 'void' && !e.voided; }); }   // one deleted before it was sent has nothing left to send
   function updateSyncUi() {
     var n = pending().length, k = held().length, chip = $('#syncPill');
+    var over = held().filter(function (e) { return e.bag && overCount(e.bag); });
     chip.hidden = false;
     chip.textContent = !cfg.device ? 'Name needed' : n ? n + ' to sync' : k ? k + ' held' : 'Synced';
     chip.className = 'chip ' + (!cfg.device ? 'bad' : n || k ? 'warn' : 'ok');
     $('#syncLine').textContent = (!cfg.device ? 'Nothing is sent until this phone has a name (Settings, top right).' :
       n ? n + ' entries waiting to send.' : 'Everything is sent.') +
-      (k ? ' ' + k + ' held: their batch is not confirmed in the tracker yet.' : '');
+      (k - over.length ? ' ' + (k - over.length) + ' held: their batch is not confirmed in the tracker yet.' : '') +
+      (over.length ? ' ' + over.length + ' held for ' + over.map(function (e) { return e.bag; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(', ') +
+                     ': a number above its batch\'s count. Open it to delete the entry.' : '');
     $('#deviceLine').textContent = cfg.device ? 'Saved on this phone. Recorded with each entry.' : 'Required before entries can go to the tracker.';
     $('#deviceLine').style.color = cfg.device ? '' : 'var(--red)';
     if (OLD_HOME) renderMoveNote();   // the move button waits for unsent entries
@@ -4114,8 +4184,8 @@
     function buzz() { if (navigator.vibrate) navigator.vibrate([60, 80, 60]); }
     if (L.items.length && k !== L.kind) { toast('The list has ' + what(L.kind) + ': save or clear it before scanning ' + what(k)); buzz(); return; }
     if (L.items.some(function (x) { return x.bag === c.bag; })) { toast(c.bag + ' is on the list already'); return; }
-    prepBatch(c, function (ok) {
-      if (!ok) { toast(c.batch + ' is not in the tracker - add the batch first'); buzz(); return; }
+    prepBatch(c, function (ok, told) {
+      if (!ok) { if (!told) { toast(c.batch + ' is not in the tracker - add the batch first'); buzz(); } return; }
       if ((L.items.length && k !== L.kind) || L.items.some(function (x) { return x.bag === c.bag; })) return;   // changed while the tracker was asked
       if (!L.items.length) L.kind = k;
       L.items.unshift({ bag: c.bag, g: '' }); saveScanList();
