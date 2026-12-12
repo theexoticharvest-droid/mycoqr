@@ -186,7 +186,7 @@ function doGet(e) {
   }
 }
 
-// Entries tab as {batch: {bag: {harvests: [], fruiting, pinning, discard, contam, checks: [], log: []}}}; one batch only when
+// Entries tab as {batch: {bag: {harvests: [], fruiting, fridge, pinning, discard, contam, checks: [], log: []}}}; one batch only when
 // an id is given. Each entry carries the name of the phone that sent it (device), for the app's activity list.
 // contam = the bag was found contaminated and kept to watch (type, how bad); checks = later looks at it, or at a bag at risk.
 // A row with no bag is about the whole batch: the pH of its substrate mix. mix (an object, optional) gets each batch's latest
@@ -212,13 +212,14 @@ function readEntries(id, mix) {
       continue;
     }
     var bags = all[bid] || (all[bid] = {});
-    var b = bags[bag] || (bags[bag] = { harvests: [], fruiting: null, pinning: null, discard: null, contam: null, checks: [], log: [] });
+    var b = bags[bag] || (bags[bag] = { harvests: [], fruiting: null, fridge: null, pinning: null, discard: null, contam: null, checks: [], log: [] });
     if (cultureKind(bid)) {   // spores / agar / liquid culture / spawn: every entry, oldest first
       b.log.push({ id: eid, ts: ts, type: type, reason: String(get(x, 'reason')), note: String(get(x, 'note')),
                    child: String(get(x, 'child')), ml: Number(get(x, 'ml')) || 0, grams: Number(get(x, 'grams')) || 0, device: device });
     }
     if (type === 'harvest') b.harvests.push({ id: eid, flush: Number(x[c.flush]) || 0, grams: Number(x[c.grams]) || 0, grade: String(get(x, 'grade')), ts: ts, device: device });
     else if (type === 'fruiting') b.fruiting = { id: eid, ts: ts, device: device };
+    else if (type === 'fridge') { if (!b.fridge || ts > b.fridge.ts) b.fridge = { id: eid, ts: ts, device: device }; }   // waiting as stock in the fridge (2026-12-13)
     else if (type === 'pinning') b.pinning = { id: eid, ts: ts, device: device };
     else if (type === 'discard') b.discard = { id: eid, reason: String(x[c.reason]), note: String(x[c.note]), ts: ts, device: device };
     else if (type === 'contam') { if (!b.contam || ts > b.contam.ts) b.contam = { id: eid, ts: ts, reason: String(get(x, 'reason')), level: String(get(x, 'level')), note: String(get(x, 'note')), device: device }; }

@@ -69,6 +69,7 @@
   // Trial features (owner 2026-12-05: "how will we know if its good to have or not if we dont try first?"). All on by default;
   // each can be switched off per phone in Settings > Trial features, so what does not help on the farm can go. [key, name, what]
   var FEATURES = [
+    ['stock', 'Stock ready to fruit', 'Home: colonised bags waiting to fruit, per species, how many are in the fridge and the first must-fruit day'],
     ['batchActs', 'Whole-batch actions', 'Substrate batch page: send every incubating bag to fruiting, or finish the rest, in one go (with undo)'],
     ['nextFlush', 'Next-flush estimate', 'Bag page and Today: when the next harvest is due for a species that fruits again (Lion\'s Mane); no "remove" reminder while it is still to come'],
     ['beBag', 'BE per bag', 'Bag page and a batch\'s bag list: biological efficiency of each bag, rated against the farm\'s own average for the species'],
@@ -210,6 +211,8 @@
   var CAT_TONE = { grow: 'blue', ready: 'green', fruit: 'green', done: '', lost: 'red' };
   var CULT_NAMES = { grow: 'growing', ready: 'ready', done: 'used up', lost: 'discarded' };
   var SUB_NAMES = { grow: 'incubating', fruit: 'fruiting', done: 'finished', lost: 'discarded' };
+  // a substrate bag's tag: a bag not fruiting yet says In the fridge, or Ready once it waits as stock (stockDates), else its stage
+  function stageWord(cat, st, sd) { return cat === 'grow' && st.fridge ? 'In the fridge' : cat === 'grow' && sd && sd.ready <= midnight(Date.now()) ? 'Ready' : cap(SUB_NAMES[cat]); }
   function unitCat(st) { return st.done ? (st.gone.reason === 'Used up' ? 'done' : 'lost') : st.ready ? 'ready' : 'grow'; }
   function bagCat(st) { return st.discard ? (/^Finished/i.test(st.discard.reason || '') ? 'done' : 'lost') : st.fruiting || st.harvests.length ? 'fruit' : 'grow'; }
   function unitTone(st) {
@@ -314,7 +317,7 @@
   function overCount(bag) { var b = batches[batchOf(bag)]; return !!b && b.status === 'ok' && b.bags > 0 && bagNo(bag) > b.bags; }
   function hasEntries(bag) {
     var r = (remote[batchOf(bag)] || {})[bag];
-    return !!r && !!((r.harvests || []).length || r.fruiting || r.pinning || r.discard || r.contam || (r.checks || []).length || (r.log || []).length) ||
+    return !!r && !!((r.harvests || []).length || r.fruiting || r.fridge || r.pinning || r.discard || r.contam || (r.checks || []).length || (r.log || []).length) ||
            events.some(function (e) { return e.bag === bag && !e.voided && e.type !== 'void'; });
   }
   // the numbers of a batch above its count that have entries
@@ -451,6 +454,7 @@
       fruiting: live('fruiting', bag)[0] || ro(r.fruiting),
       pinning: live('pinning', bag)[0] || ro(r.pinning),
       discard: live('discard', bag)[0] || ro(r.discard),
+      fridge: live('fridge', bag).pop() || ro(r.fridge),   // put in the fridge to wait as stock (owner 2026-12-13)
       contam: live('contam', bag).concat([ro(r.contam)].filter(Boolean)).sort(byTs).pop() || null,
       checks: (r.checks || []).map(ro).filter(Boolean).concat(live('check', bag)).sort(byTs)
     };
@@ -601,12 +605,13 @@
     if (from) bagFrom = from;
     currentBag = bag;
     var id = batchOf(bag), b = batches[id] || {};
-    var st = bagState(bag), harvests = st.harvests, discard = st.discard, fruiting = st.fruiting, cat = bagCat(st);
+    var st = bagState(bag), harvests = st.harvests, discard = st.discard, fruiting = st.fruiting, cat = bagCat(st), now0 = midnight(Date.now());
     var age = daysSince(b.inoc), total = bagTotal(bag), exp = fruitDate(b), fin = cat === 'done';
     var firstH = harvests.map(function (e) { return e.ts; }).sort()[0] || null;
     // trial features: when the next flush is due, and the bag's biological efficiency against the species average
     var spx = b.species || (overviewBatch(id) || {}).species || '';   // a batch not on the phone yet: the tracker read knows it
     var nf = on('nextFlush') && spx ? nextFlush(bag, spx, st) : null, be = on('beBag') && spx ? bagBe(bag, { species: spx }, st) : null;
+    var rule = MQDefaults.rule(spx), sd = stockDates({ species: spx, inoc: b.inoc, days: b.days }, st);   // waiting as stock
     // wave 2: the day pins showed, a contamination kept and watched, a bag at risk through its spawn bag
     var pin = on('pinning') ? st.pinning : null, kept = on('keep') ? keptOf(st) : null, risk = on('atRisk') && !discard ? riskList().bags[bag] : null;
     var h = bagFrom === 'alerts' ? backBtn('data-act="today"', 'Today') : bagFrom === 'home' ? backBtn('data-act="home"', 'Home') :
@@ -620,7 +625,7 @@
     if (on('pinning')) steps.push({ label: 'Pins', at: pin ? pin.ts : null, icon: 'sprout' });
     steps.push({ label: harvests.length > 1 ? harvests.length + ' harvests' : 'Harvest', at: firstH, icon: 'harvest' },
                { label: discard ? (fin ? 'Finished' : 'Discarded') : 'Done', at: discard ? discard.ts : null, icon: 'check', lost: !!discard && !fin });
-    h += '<div class="card"><div class="idrow"><p class="bigid">' + esc(bag) + '</p>' + pill(cap(SUB_NAMES[cat]), CAT_TONE[cat]) + '</div>' +
+    h += '<div class="card"><div class="idrow"><p class="bigid">' + esc(bag) + '</p>' + pill(stageWord(cat, st, sd), CAT_TONE[cat]) + '</div>' +
       '<div class="muted">' + esc((shortSpecies(b.species) || 'Species not known yet') + (b.bags ? over ? ' - not one of its ' + plural(b.bags, 'bag') : ' - bag ' + bagNo(bag) + ' of ' + b.bags : '')) + '</div>' +
       timeline(steps) +
       dl([['Total yield', esc(kg(total)), harvests.length ? harvests.length + ' flush' + (harvests.length === 1 ? '' : 'es') : 'nothing logged yet'],
@@ -630,6 +635,8 @@
                 be.soFar ? 'so far: ' + harvests.length + ' of ' + be.flushes + ' flushes' :
                 be.avg ? shortSpecies(spx) + ' average ' + pct(be.avg.be) + ' (' + plural(be.avg.bags, 'bag') + ')' : 'rated once 3 finished bags have one'] : null,
           fruiting ? ['Sent to fruiting', esc(fmtDate(fruiting.ts)), b.inoc ? 'day ' + dayGap(b.inoc, fruiting.ts) : ''] :
+          sd ? [sd.cold ? 'In the fridge' : 'Ready to fruit', esc(fmtDate(sd.cold || sd.ready)),
+                !sd.cold && sd.ready > now0 ? relDays(sd.ready) : 'must go to fruiting by ' + shortDate(sd.must) + ' (' + relDays(sd.must) + ')'] :
                      ['Expected fruiting', exp ? esc(fmtDate(exp)) : '-', exp && !discard ? relDays(exp) : ''],
           pin ? ['Pins seen', esc(fmtDate(pin.ts)), fruiting && pin.ts >= fruiting.ts ? plural(dayGap(fruiting.ts, pin.ts), 'day') + ' after fruiting' :
                                                     b.inoc ? 'day ' + dayGap(b.inoc, pin.ts) + ', before fruiting' : ''] : null,
@@ -660,6 +667,8 @@
       h += '<div class="card list">' + (!fruiting && !harvests.length ?
         '<div class="prim"><button class="btn" data-act="saveFruiting">' + ic('sprout') + 'Sent to fruiting</button>' +
           '<div class="muted">Tap when the bag is opened and moved to fruiting.</div></div>' +
+          (st.fridge ? '' : row({ button: true, attr: 'data-act="saveFridge"', icon: 'fridge', tone: 'teal', title: 'Into the fridge',
+                                  sub: 'It can wait ' + rule.fridgeMust + ' days there: must go to fruiting by ' + shortDate(now0 + rule.fridgeMust * DAY) })) +
           actFold('harvest', 'green', 'Log harvest - flush 1', 'Weight in grams', harvestForm) :
         '<div class="prim"><h2>Log harvest - flush ' + (harvests.length + 1) + '</h2>' + harvestForm + '</div>') + pinRow +
         actFold('bin', 'red', keepOn ? 'Contamination or discard' : 'Discard this bag', keepOn ? 'Keep and watch it, or discard it' : 'Contamination, stall or finished', discardForm)
@@ -678,6 +687,7 @@
       h += '<button class="btn line small" data-act="void" data-id="' + esc(fruiting.id) + '">Undo sent to fruiting</button>';
     }
     if (pin && !discard && !pin.ro) h += '<button class="btn line small" data-act="void" data-id="' + esc(pin.id) + '">Undo pins seen</button>';
+    if (st.fridge && !fruiting && !harvests.length && !discard && !st.fridge.ro) h += '<button class="btn line small" data-act="void" data-id="' + esc(st.fridge.id) + '">Undo into the fridge</button>';
     $('#v-bag').innerHTML = h;
     show('bag');
   }
@@ -721,14 +731,14 @@
     show('scan');
   }
 
-  var EVENT_LOOK = { harvest: ['harvest', 'green'], fruiting: ['sprout', 'green'], pinning: ['sprout', 'teal'], contam: ['alert', 'amber'], check: ['check', 'blue'],
+  var EVENT_LOOK = { harvest: ['harvest', 'green'], fruiting: ['sprout', 'green'], fridge: ['fridge', 'teal'], pinning: ['sprout', 'teal'], contam: ['alert', 'amber'], check: ['check', 'blue'],
                      mix: ['drop', 'blue'], progress: ['step', 'blue'], used: ['drop', 'teal'], usedup: ['check', ''], discard: ['bin', 'red'] };
   function eventLook(e) { return EVENT_LOOK[e.type === 'discard' && (e.reason === 'Used up' || /^Finished/.test(e.reason || '')) ? 'usedup' : e.type] || ['step', '']; }
   // what an entry was: "Harvest 820 g (flush 1, grade A)", "LC: Half colonised", "Spawn: Used 400 g for LM-26-B03", "Mix pH 6.4"
   function entryText(e) {
     var k = kindOf(e.bag), pre = k ? KINDS[k].short + ': ' : '';
     return e.type === 'harvest' ? 'Harvest ' + grams(e.grams) + (e.flush ? ' (flush ' + e.flush + (e.grade ? ', grade ' + e.grade : '') + ')' : '') :
-           e.type === 'fruiting' ? 'Sent to fruiting' : e.type === 'pinning' ? 'Pins seen' :
+           e.type === 'fruiting' ? 'Sent to fruiting' : e.type === 'fridge' ? 'Into the fridge' : e.type === 'pinning' ? 'Pins seen' :
            e.type === 'contam' ? 'Contaminated, kept - ' + shortReason(e.reason) + (e.level ? ' (' + String(e.level).toLowerCase() + ')' : '') :
            e.type === 'check' ? (e.reason === 'Clean' ? 'Checked: looks clean' : e.reason === 'Holding' ? 'Checked: contamination holding' :
                                  e.reason === 'Clear' ? 'Checked: not contamination' : 'Checked') :
@@ -797,7 +807,7 @@
         if (isCulture(id)) (r.log || []).forEach(function (x) { add(bag, x); });
         else {
           (r.harvests || []).forEach(function (x) { add(bag, x, 'harvest'); });
-          add(bag, r.fruiting, 'fruiting'); add(bag, r.pinning, 'pinning'); add(bag, r.discard, 'discard'); add(bag, r.contam, 'contam');
+          add(bag, r.fruiting, 'fruiting'); add(bag, r.fridge, 'fridge'); add(bag, r.pinning, 'pinning'); add(bag, r.discard, 'discard'); add(bag, r.contam, 'contam');
           (r.checks || []).forEach(function (x) { add(bag, x, 'check'); });
         }
       });
@@ -995,8 +1005,29 @@
     });
     return list;
   }
+  // ---------- stock: colonised bags waiting to fruit ----------
+  // Owner 2026-12-13: "send to fruiting doesnt need to come immediately. We need to have stock based on demand." A bag counts as
+  // colonised on its fruiting date (inoculation + days to fruiting, as on its label) without a scan ("Automatically assume
+  // colonised even without scan"), then waits as stock. At room temperature it gets a heads-up at ready + 30 days and must go to
+  // fruiting by ready + 45; put in the fridge, it must go 60 days after it went in, with a heads-up FRIDGE_WARN days before. The
+  // days are per species in Settings > Species defaults (defaults.js: Reishi waits longer).
+  var FRIDGE_WARN = 15;
+  // {ready, cold (the day it went in the fridge, or 0), warn, must} (ms), or null for a bag fruiting, harvested, discarded or with no dates
+  function stockDates(info, st) {
+    if (st.discard || st.fruiting || st.harvests.length) return null;
+    var rule = MQDefaults.rule(info.species), days = Number(info.days) || rule.days;
+    if (!(days > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(info.inoc || '')) return null;
+    var ready = midnight(info.inoc) + days * DAY;
+    if (st.fridge) { var cold = midnight(st.fridge.ts), must = cold + rule.fridgeMust * DAY; return { ready: ready, cold: cold, warn: must - FRIDGE_WARN * DAY, must: must }; }
+    return { ready: ready, cold: 0, warn: ready + rule.holdWarn * DAY, must: ready + rule.holdMust * DAY };
+  }
+  // the day a spawn bag must be used by: ready + its species' days, or the day it went in the fridge + its fridge days; 0 when not ready
+  function spawnMust(s, rule) {
+    return s.readyAt ? (s.fridgeAt ? midnight(s.fridgeAt) + rule.spawnFridge * DAY : midnight(s.readyAt) + rule.spawnMust * DAY) : 0;
+  }
+
   // One alert per bag that is overdue for its next step and not discarded:
-  //   wait - never sent to fruiting, expected fruiting date + ALERT.fruitGap has passed
+  //   must - waiting as stock (room temperature or the fridge) past its must-fruit day (stockDates)
   //   left - sent to fruiting (or harvested) and still there after the flush window + ALERT.flushGap
   //   rest - more than half of its batch is discarded and the species' left-over gap has passed since
   function computeAlerts() {
@@ -1004,7 +1035,7 @@
     alertBatches().forEach(function (info) {
       if (!(info.bags > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(info.inoc || '')) return;
       if (daysAgo(info.inoc) > ALERT.windowDays) return;
-      var rule = MQDefaults.rule(info.species), days = Number(info.days) || rule.days;
+      var rule = MQDefaults.rule(info.species);
       var ids = bagIds(info.batch, info.bags), states = ids.map(bagState);
       var gone = states.filter(function (s) { return s.discard; }).map(function (s) { return midnight(s.discard.ts); }).sort(function (a, b) { return a - b; });
       var need = Math.floor(info.bags / 2) + 1;
@@ -1019,9 +1050,10 @@
         } else if (s.harvests.length) {
           var last = Math.max.apply(null, s.harvests.map(function (h) { return midnight(h.ts); }));
           c.push({ kind: 'left', due: last + ALERT.flushGap * DAY, why: 'Harvested ' + daysAgo(last) + ' days ago, not discarded' });
-        } else if (days > 0) {
-          var exp = midnight(info.inoc) + days * DAY;
-          c.push({ kind: 'wait', due: exp + ALERT.fruitGap * DAY, why: 'Not sent to fruiting, ' + daysAgo(exp) + ' days past the expected date' });
+        } else {
+          var sd = stockDates(info, s);
+          if (sd) c.push({ kind: 'must', due: sd.must, why: (sd.cold ? 'In the fridge since ' + shortDate(sd.cold) : 'Ready since ' + shortDate(sd.ready)) +
+                                                          ' - had to go to fruiting by ' + shortDate(sd.must) });
         }
         // trial feature nextFlush: a bag with a flush still to come is not left on the shelf until that flush is late too
         var nf = s.harvests.length && on('nextFlush') ? nextFlush(bag, info.species, s, memo) : null;
@@ -1038,7 +1070,8 @@
   }
   // Spawn bags (grain), one alert per bag that is not finished:
   //   spwait - not fully colonised (or used) and the expected ready date + ALERT.spawnGap has passed
-  //   spuse  - fully colonised and not used ALERT.spawnUseGap days later
+  //   spuse  - fully colonised and not used ALERT.spawnUseGap days later (not when it is in the fridge)
+  //   spmust - past its must-use day (spawnMust: owner 2026-12-13, the guides' days)
   //   spleft - part used and left ALERT.spawnLeftGap days after the last use
   //   sprest - more than half of its batch is used up or discarded and the species' left-over gap has passed since
   function spawnAlerts() {
@@ -1054,8 +1087,11 @@
       ids.forEach(function (unit, i) {
         var s = states[i]; if (s.done) return;
         var c = [];
-        if (s.usedAt) c.push({ kind: 'spleft', due: midnight(s.usedAt) + ALERT.spawnLeftGap * DAY, why: 'Part used ' + daysAgo(s.usedAt) + ' days ago, not finished' });
-        else if (s.readyAt) c.push({ kind: 'spuse', due: midnight(s.readyAt) + ALERT.spawnUseGap * DAY, why: 'Ready ' + daysAgo(s.readyAt) + ' days ago, not used yet' });
+        var must = spawnMust(s, rule);
+        if (must && midnight(Date.now()) >= must) c.push({ kind: 'spmust', due: must, why: (s.fridgeAt ? 'In the fridge since ' + shortDate(s.fridgeAt) : 'Ready since ' + shortDate(s.readyAt)) +
+                                                                          ' - had to be used by ' + shortDate(must) });
+        else if (s.usedAt) c.push({ kind: 'spleft', due: midnight(s.usedAt) + ALERT.spawnLeftGap * DAY, why: 'Part used ' + daysAgo(s.usedAt) + ' days ago, not finished' });
+        else if (s.readyAt) { if (!s.fridgeAt) c.push({ kind: 'spuse', due: midnight(s.readyAt) + ALERT.spawnUseGap * DAY, why: 'Ready ' + daysAgo(s.readyAt) + ' days ago, not used yet - use by ' + shortDate(must) }); }
         else if (days > 0) {
           var exp = midnight(info.inoc) + days * DAY;
           c.push({ kind: 'spwait', due: exp + ALERT.spawnGap * DAY, why: 'Not fully colonised, ' + daysAgo(exp) + ' days past the expected ready date' });
@@ -1070,7 +1106,8 @@
   }
   // ---------- Today: what is behind, due today and due this week ----------
   // Behind = computeAlerts() (late by the gaps in ALERT). Today and This week come from the expected dates:
-  //   fruit / fruitSoon     substrate bag not sent to fruiting (no harvest either), fruiting date reached / within 7 days
+  //   stock / coldOut       a bag waiting as stock past its heads-up day, at room temperature / in the fridge (stockDates)
+  //   readySoon             a bag that becomes ready to fruit in the next 7 days
   //   spCheck / spSoon      spawn bag not fully colonised, expected ready date reached / within 7 days
   //   spUse                 spawn bag ready (or part used) and not late yet
   // A bag that is behind is listed only there. Agar and LC are left out: no alerts for them (the user's rule).
@@ -1081,13 +1118,13 @@
     function recent(info) { return info.bags > 0 && /^\d{4}-\d{2}-\d{2}$/.test(info.inoc || '') && daysAgo(info.inoc) <= ALERT.windowDays; }
     function weekday(t) { return DAYS[new Date(t).getDay()] + ', ' + relDays(t); }
     alertBatches().forEach(function (info) {
-      var exp = recent(info) ? fruitDate(info) : null; if (!exp) return;
-      var d = Math.round((exp - now) / DAY); if (d > 7) return;
+      if (!recent(info)) return;
       bagIds(info.batch, info.bags).forEach(function (bag) {
         if (late[bag]) return;
-        var s = bagState(bag); if (s.discard || s.fruiting || s.harvests.length) return;
-        if (d <= 0) add(today, 'fruit', bag, info, 'Fruiting date ' + relDays(exp), exp);
-        else add(week, 'fruitSoon', bag, info, 'Fruiting date ' + weekday(exp), exp);
+        var sd = stockDates(info, bagState(bag)); if (!sd) return;
+        if (sd.warn <= now) add(today, sd.cold ? 'coldOut' : 'stock', bag, info, (sd.cold ? 'In the fridge since ' + shortDate(sd.cold) : 'Ready since ' + shortDate(sd.ready)) +
+                               ' - must go to fruiting ' + relDays(sd.must) + ' (' + shortDate(sd.must) + ')', sd.must);
+        else if (!sd.cold && sd.ready > now && sd.ready - now <= 7 * DAY) add(week, 'readySoon', bag, info, 'Ready ' + weekday(sd.ready), sd.ready);
       });
     });
     if (on('nextFlush')) {   // trial feature: the next flush of bags that fruit again (Lion's Mane), on its estimated date
@@ -1129,7 +1166,11 @@
       unitIds(info.batch, info.bags).forEach(function (u) {
         if (late[u]) return;
         var s = unitStatus(u); if (s.done) return;
-        if (s.ready) return add(today, 'spUse', u, info, s.usedAt ? 'Part used ' + shortDate(s.usedAt) : s.readyAt ? 'Ready since ' + shortDate(s.readyAt) : 'Ready', s.readyAt ? midnight(s.readyAt) : exp);
+        if (s.ready) {
+          var mu = spawnMust(s, MQDefaults.rule(info.species));
+          return add(today, 'spUse', u, info, (s.usedAt ? 'Part used ' + shortDate(s.usedAt) : s.fridgeAt ? 'In the fridge since ' + shortDate(s.fridgeAt) :
+                     s.readyAt ? 'Ready since ' + shortDate(s.readyAt) : 'Ready') + (mu ? ' - use by ' + shortDate(mu) : ''), s.readyAt ? midnight(s.readyAt) : exp);
+        }
         if (d <= 0) add(today, 'spCheck', u, info, 'Due ready ' + relDays(exp) + (s.stage ? ' - now ' + s.stage.toLowerCase() : ' - nothing logged yet'), exp);
         else if (d <= 7) add(week, 'spSoon', u, info, 'Due ready ' + weekday(exp), exp);
       });
@@ -1139,21 +1180,22 @@
   }
   // [what to do, why] per group
   var GROUPS = {
-    wait: ['Send to fruiting', 'Past the fruiting date'], left: ['Remove after fruiting', 'Flush window is over'],
+    must: ['Send to fruiting now', 'Past its must-fruit day'], left: ['Remove after fruiting', 'Flush window is over'],
     rest: ['Remove leftovers', 'Most of the batch is discarded'], spwait: ['Check spawn', 'Not colonised in time'],
-    spuse: ['Use spawn', 'Ready ' + ALERT.spawnUseGap + '+ days, not used'], spleft: ['Finish spawn', 'Part used and left'],
+    spuse: ['Use spawn', 'Ready ' + ALERT.spawnUseGap + '+ days, not used'], spmust: ['Use spawn now', 'Past its must-use day'], spleft: ['Finish spawn', 'Part used and left'],
     sprest: ['Finish spawn leftovers', 'Most of the batch is used'],
-    fruit: ['Send to fruiting', 'Fruiting date reached'], spCheck: ['Check spawn', 'Due fully colonised'],
+    stock: ['Fruit or put in the fridge', 'Waiting as stock: must fruit by the day shown'], coldOut: ['Take out of the fridge', 'Must fruit by the day shown'],
+    spCheck: ['Check spawn', 'Due fully colonised'],
     spUse: ['Spawn ready to use', 'Fully colonised'],
-    fruitSoon: ['Fruiting this week', 'Substrate bags'], spSoon: ['Spawn due ready', 'Grain bags'],
+    readySoon: ['Ready to fruit this week', 'Substrate bags colonising'], spSoon: ['Spawn due ready', 'Grain bags'],
     flush: ['Next flush due', 'Estimated from the last harvest'], flushSoon: ['Next flush this week', 'Bags that fruit again'],
     keep: ['Look at kept bags', 'Contaminated, kept and watched'], risk: ['Check at-risk bags', 'Same spawn bag as a contaminated one'],
     room: ['Room conditions', 'Outside what the bags need, or no reading']
   };
   // the three parts of the board: [key, colour, icon, title, groups in order, text when empty]
-  var BOARD = [['behind', 'red', 'alert', 'Behind', ['wait', 'left', 'rest', 'spwait', 'spuse', 'spleft', 'sprest'], 'Nothing is behind'],
-               ['today', 'amber', 'sun', 'Today', ['risk', 'keep', 'room', 'fruit', 'flush', 'spCheck', 'spUse'], 'Nothing due today'],
-               ['week', 'blue', 'cal', 'This week', ['fruitSoon', 'flushSoon', 'spSoon'], 'Nothing due in the next 7 days']];
+  var BOARD = [['behind', 'red', 'alert', 'Behind', ['must', 'left', 'rest', 'spwait', 'spmust', 'spuse', 'spleft', 'sprest'], 'Nothing is behind'],
+               ['today', 'amber', 'sun', 'Today', ['risk', 'keep', 'room', 'coldOut', 'stock', 'flush', 'spCheck', 'spUse'], 'Nothing due today'],
+               ['week', 'blue', 'cal', 'This week', ['readySoon', 'flushSoon', 'spSoon'], 'Nothing due in the next 7 days']];
   function boardHtml(bd, foot) {
     return BOARD.map(function (s) {
       var list = bd[s[0]], n = {};
@@ -1166,11 +1208,33 @@
              (rows || '<div class="bnone">' + esc(s[5]) + '</div>') + '</div>';
     }).join('') + (foot ? '<div class="bfoot">' + esc(foot) + '</div>' : '');
   }
+  // Home: colonised bags waiting to fruit, per species: how many (in the fridge among them) and the first must-fruit day.
+  // A tap opens Substrate for that species.
+  function stockCard() {
+    if (!on('stock')) return '';
+    var now = midnight(Date.now()), by = {}, total = 0;
+    alertBatches().forEach(function (info) {
+      if (!(info.bags > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(info.inoc || '') || daysAgo(info.inoc) > ALERT.windowDays) return;
+      bagIds(info.batch, info.bags).forEach(function (bag) {
+        var sd = stockDates(info, bagState(bag)); if (!sd || sd.ready > now) return;
+        var k = shortSpecies(info.species) || 'Species not known', x = by[k] || (by[k] = { n: 0, cold: 0, must: Infinity });
+        x.n++; total++; if (sd.cold) x.cold++; x.must = Math.min(x.must, sd.must);
+      });
+    });
+    var names = Object.keys(by).sort();
+    if (!names.length) return '';
+    return '<div class="card list"><div class="card-h"><h2>Stock ready to fruit</h2><span class="meta">' + plural(total, 'bag') + '</span></div><div class="rows">' + names.map(function (k) {
+      var x = by[k];
+      return row({ title: k, sub: esc(plural(x.n, 'bag') + (x.cold ? ', ' + x.cold + ' in the fridge' : '') + ' - first must fruit ' + relDays(x.must) + ' (' + shortDate(x.must) + ')'),
+                   icon: 'sprout', tone: x.must <= now ? 'red' : x.must - now <= FRIDGE_WARN * DAY ? 'amber' : 'green', attr: 'data-act="stockSp" data-sp="' + esc(k) + '"', chev: true });
+    }).join('') + '</div></div>';
+  }
   function readText() { return overview ? 'Tracker read ' + agoText(overview.at) : 'Tracker not read yet - this phone only'; }
   function refreshAlerts() {
     var bd = board(), list = bd.behind, d = new Date();
     var badge = $('#alertBadge'); badge.hidden = !list.length; badge.textContent = list.length;
     $('#homeBoard').innerHTML = boardHtml(bd, readText());
+    var sc = $('#stockCard'); if (sc) sc.innerHTML = stockCard();
     if (!onView('alerts')) return list;
     $('#todaySub').textContent = DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()] + ' - ' + readText();
     $('#alertSummary').innerHTML = boardHtml(bd, '');
@@ -1189,9 +1253,14 @@
     $('#alertList').innerHTML = html;
     $('#alertRules').innerHTML = (overviewOld ? '<div class="note red">The tracker script is an older version, so only batches on this phone are checked. Redeploy the script to cover every batch.</div>' : '') +
       (cultOld.SP ? '<div class="note red">The tracker script has no Spawn Run yet, so only spawn batches on this phone are checked. Redeploy the script.</div>' : '') +
-      '<p><b>Behind</b>: a substrate bag ' + ALERT.fruitGap + ' days past its expected fruiting date and not sent to fruiting; still there ' +
+      '<p><b>Stock</b>: a substrate bag counts as colonised and ready to fruit on its fruiting date (inoculation + days to fruiting, as on its label), with no scan, ' +
+      'and then waits as stock until it is sent to fruiting. At room temperature it shows under Today from its heads-up day and must go to fruiting by its ' +
+      'must-fruit day (Settings > Species defaults: 30 and 45 days after ready for most species). Put in the fridge (on its page, its batch page or with the bulk ' +
+      'scanner), it must go to fruiting a set number of days after it went in (60 for most species) and shows under Today for the last ' + FRIDGE_WARN + ' of them.</p>' +
+      '<p><b>Behind</b>: a substrate bag past its must-fruit day; still there ' +
       ALERT.flushGap + ' days after its flush window (14 days unless changed in Settings); or left over when most of its batch is discarded and the species gap has passed. ' +
-      'A spawn bag ' + ALERT.spawnGap + ' days past its expected ready date and not fully colonised; ready for ' + ALERT.spawnUseGap + ' days and not used; part used ' +
+      'A spawn bag ' + ALERT.spawnGap + ' days past its expected ready date and not fully colonised; ready for ' + ALERT.spawnUseGap + ' days and not used (not when it is in the fridge); ' +
+      'past its must-use day (30 days after ready for most species, or 60 to 90 days after it went in the fridge); part used ' +
       ALERT.spawnLeftGap + ' days ago and not finished; or left over when most of its batch is used up or discarded.</p>' +
       (on('nextFlush') ? '<p><b>Next flush</b> (trial): for a species that fruits again (Settings > Species defaults, flushes per bag: Lion\'s Mane 2) the next flush is due ' +
         'the last harvest + the days between flushes: the farm\'s own median once 3 bags have had a second flush, until then the first guess in Settings (14 days). ' +
@@ -1201,8 +1270,8 @@
       (on('keep') ? '<p><b>Kept bags</b> (trial): a contaminated bag kept and watched shows here every ' + KEEP_DAYS + ' days, until it is discarded or found not to be contamination.</p>' : '') +
       (on('rooms') ? '<p><b>Rooms</b> (trial): the last reading (today or yesterday) outside what the bags in the room need (Settings > Species defaults), ' +
         'or no reading for 2 days from a room that had them.</p>' : '') +
-      '<p><b>Today</b>: substrate bags at their fruiting date, spawn bags at their expected ready date and not logged fully colonised yet, and spawn ready to use.</p>' +
-      '<p><b>This week</b>: the same dates in the next 7 days.</p>' +
+      '<p><b>Today</b>: stock past its heads-up day, spawn bags at their expected ready date and not logged fully colonised yet, and spawn ready to use (with its use-by day).</p>' +
+      '<p><b>This week</b>: substrate bags that become ready to fruit in the next 7 days, and spawn bags due fully colonised.</p>' +
       '<p>Open a bag and log what happened (sent to fruiting, a harvest, a stage, a use, finished or discarded) to clear it. Batches inoculated more than ' +
       ALERT.windowDays + ' days ago are left out. Agar and LC have no reminders.</p>';
     return list;
@@ -1285,6 +1354,11 @@
     if (acts && grow) h += actFold('sprout', 'green', 'Send all to fruiting', plural(grow, 'incubating bag') + ', logged today',
       '<button class="btn" data-act="batchFruit">' + ic('sprout') + 'Sent to fruiting - ' + plural(grow, 'bag') + '</button>' +
       '<div class="hint" style="margin-top:8px">Each bag gets its own entry, as if it was scanned. Undo shows here afterwards.</div>');
+    var coldTodo = acts ? bagsOf(id).filter(function (bag) { var st = bagState(bag); return bagCat(st) === 'grow' && !st.fridge; }).length : 0;
+    if (coldTodo) h += actFold('fridge', 'teal', 'Put all in the fridge', plural(coldTodo, 'bag') + ' not fruiting yet, logged today',
+      '<button class="btn" data-act="batchFridge">' + ic('fridge') + 'Into the fridge - ' + plural(coldTodo, 'bag') + '</button>' +
+      '<div class="hint" style="margin-top:8px">They wait there as stock, and must go to fruiting ' + MQDefaults.rule((batches[id] || {}).species).fridgeMust +
+      ' days after going in. Bags that stay out: scan only the ones that go in.</div>');
     if (on('pinning') && pinTodo) h += actFold('sprout', 'teal', 'Pins seen on all fruiting bags', plural(pinTodo, 'bag') + ' with no pins logged yet, logged today',
       '<button class="btn" data-act="batchPin">' + ic('sprout') + 'Pins seen - ' + plural(pinTodo, 'bag') + '</button>' +
       '<div class="hint" style="margin-top:8px">For a batch that pins together. Bags that pin later: scan them one by one. Undo shows here afterwards.</div>');
@@ -1330,7 +1404,7 @@
     return best && Date.now() - best.at < 12 * 3600000 ? { id: best.id, n: best.n, at: best.at, what: bulkWhat(best.e) } : null;
   }
   function bulkWhat(e) {
-    return !e ? '' : e.type === 'fruiting' ? 'sent to fruiting' : e.type === 'pinning' ? 'pins seen' : e.type === 'check' ? 'looks clean' :
+    return !e ? '' : e.type === 'fruiting' ? 'sent to fruiting' : e.type === 'fridge' ? 'into the fridge' : e.type === 'pinning' ? 'pins seen' : e.type === 'check' ? 'looks clean' :
            e.type === 'harvest' ? 'harvests' : e.type === 'progress' ? e.reason :
            e.reason === 'Used up' || /^Finished/.test(e.reason || '') ? 'finished' : 'discarded - ' + e.reason;
   }
@@ -1363,13 +1437,15 @@
       if (c === 'lost') parts.push(st.discard.reason);
       else if (c === 'done') parts.push('finished ' + shortDate(st.discard.ts));
       else if (st.fruiting && !f) parts.push('fruiting since ' + shortDate(st.fruiting.ts));
-      else if (!f) parts.push('incubating');
+      else if (!f) { var sdb = stockDates(b, st);   // waiting as stock: since when, and the day it must go to fruiting
+        parts.push(st.fridge ? 'in the fridge since ' + shortDate(st.fridge.ts) + (sdb ? ', fruit by ' + shortDate(sdb.must) : '') :
+                   sdb && sdb.ready <= midnight(Date.now()) ? 'ready since ' + shortDate(sdb.ready) + ', fruit by ' + shortDate(sdb.must) : 'incubating'); }
       if (on('pinning') && st.pinning && !f && !st.discard) parts.push('pins ' + shortDate(st.pinning.ts));
       if (on('keep') && keptOf(st)) parts.push('contaminated, kept');
       if (risk[bag]) parts.push('at risk');
       if (!st.discard && st.fruiting && !st.pinning && !f) pinTodo++;
       if (!st.discard) open++;
-      rows += row({ title: 'Bag ' + pad(bagNo(bag)), sub: esc(cap(parts.join(' - '))), end: pill(cap(SUB_NAMES[c]), CAT_TONE[c]), attr: 'data-bag="' + esc(bag) + '" data-cat="' + c + '"', chev: true });
+      rows += row({ title: 'Bag ' + pad(bagNo(bag)), sub: esc(cap(parts.join(' - '))), end: pill(stageWord(c, st, stockDates(b, st)), CAT_TONE[c]), attr: 'data-bag="' + esc(bag) + '" data-cat="' + c + '"', chev: true });
     });
     var mine = events.filter(function (e) { return e.batch === id && !e.voided && e.type !== 'void'; }).length;
     $('#v-batches').innerHTML = batchBack + batchNotes('Batch ' + id, b.status, 'Add it from the Labels page.') +
@@ -2097,6 +2173,11 @@
         '<label>Alert gap, batch mostly discarded (days)<input type="number" min="1" data-k="leftGap" value="' + (sp.leftGap || 10) + '"></label>' +
         '<label>Flushes per bag<input type="number" min="1" max="6" data-k="flushes" value="' + (sp.flushes || 1) + '"></label>' +
         '<label>Days between flushes, first guess<input type="number" min="1" data-k="flushGap" value="' + (sp.flushGap || 14) + '"></label>' +
+        '<label>Stock: heads-up, days after ready<input type="number" min="1" data-k="holdWarn" value="' + (sp.holdWarn || 30) + '"></label>' +
+        '<label>Stock: must fruit, days after ready<input type="number" min="1" data-k="holdMust" value="' + (sp.holdMust || 45) + '"></label>' +
+        '<label>In the fridge: must fruit after (days)<input type="number" min="1" data-k="fridgeMust" value="' + (sp.fridgeMust || 60) + '"></label>' +
+        '<label>Spawn: must use, days after ready<input type="number" min="1" data-k="spawnMust" value="' + (sp.spawnMust || 30) + '"></label>' +
+        '<label>Spawn in the fridge: must use after (days)<input type="number" min="1" data-k="spawnFridge" value="' + (sp.spawnFridge || 60) + '"></label>' +
         '<label>Pellets<select data-k="pellets">' + opts(MQDefaults.PELLETS, sp.pellets) + '</select></label>' +
         '<label>Nutrition<select data-k="nutrition">' + opts(MQDefaults.NUTRITION, sp.nutrition, ['Wheat Bran', 'Soy Hull', 'None']) + '</select></label>' +
         '<label>2% gypsum<select data-k="gypsum">' + opts(['yes', 'no'], sp.gypsum, ['Yes', 'No']) + '</select></label>' +
@@ -2118,7 +2199,7 @@
       var sp = d.species[+g.dataset.sp];
       g.querySelectorAll('[data-k]').forEach(function (f) {
         var k = f.dataset.k;
-        sp[k] = /^(days|weight|flush|leftGap|spawnDays|flushes|flushGap|incMin|incMax|fruitMin|fruitMax|rhMin|rhMax)$/.test(k) ? Math.max(0, Math.round(Number(f.value) || 0)) : f.value;
+        sp[k] = /^(days|weight|flush|leftGap|spawnDays|flushes|flushGap|holdWarn|holdMust|fridgeMust|spawnMust|spawnFridge|incMin|incMax|fruitMin|fruitMax|rhMin|rhMax)$/.test(k) ? Math.max(0, Math.round(Number(f.value) || 0)) : f.value;
       });
     });
     document.querySelectorAll('#spDefaults [data-pct] [data-k]').forEach(function (f) {
@@ -2276,7 +2357,7 @@
     var k = kindOf(unit), K = KINDS[k] || KINDS.LC, s = { stage: '', last: null, gone: null, readyAt: null, usedAt: null, used: 0 };
     unitLog(unit).forEach(function (e) {
       s.last = e;
-      if (e.type === 'progress') { s.stage = e.reason; if (!s.readyAt && (K.ready.indexOf(e.reason) >= 0 || e.reason === 'In fridge')) s.readyAt = e.ts; }
+      if (e.type === 'progress') { s.stage = e.reason; if (!s.readyAt && (K.ready.indexOf(e.reason) >= 0 || e.reason === 'In fridge')) s.readyAt = e.ts; if (e.reason === 'In fridge') s.fridgeAt = e.ts; }
       else if (e.type === 'used') { s.used++; s.usedAt = e.ts; }
       else if (e.type === 'discard') s.gone = e;
     });
@@ -2851,7 +2932,7 @@
     var P = g.pick;
     h += '<div class="card"><h2>When to pick</h2><div class="gpick">' +
       '<figure class="ok">' + MQGuide.art(g, 'ready') + '<figcaption>' + ic('check') + 'Pick now</figcaption></figure>' +
-      '<figure class="late">' + MQGuide.art(g, 'late') + '<figcaption>' + ic('x') + 'Too late</figcaption></figure></div>' +
+      '<figure class="late">' + MQGuide.art(g, 'late') + '<figcaption>' + ic('x') + esc(P.lateLabel || 'Too late') + '</figcaption></figure></div>' +
       '<ol class="gmarks">' + P.marks.map(function (m, i) { return '<li><span>' + (i + 1) + '</span>' + esc(m) + '</li>'; }).join('') +
       '<li class="late">' + ic('x') + esc(P.late) + '</li></ol>' +
       '<div class="muted" style="margin-top:10px">' + esc(P.keep) + '</div></div>';
@@ -2893,14 +2974,14 @@
         (nx ? '<div class="ggap"><span>' + (P && i === cur ? 'day ' + dayGap(d, today) + ' of ' + (nx.day - s.day) : '~' + (nx.day - s.day) + ' days') +
           '</span></div>' : '') + '</li>';
     }).join('') + '</ol>';
-    // how long a bag ready to fruit can wait (hold.room 0: open it straight away, or keep it cold)
-    var H = g.hold, hd = P && P.at[H.stage], what = H.what || 'a fully colonised bag', txt2 = H.room ?
+    // how long a bag ready to fruit can wait (hold.room 0: open it straight away, or keep it cold; no hold: cordyceps jars)
+    var H = g.hold || { stage: '', room: 0, cold: 0, none: true }, hd = P && P.at[H.stage], what = H.what || 'a fully colonised bag', txt2 = H.none ? '' : H.room ?
       (hd ? 'If the bags cannot go to fruiting on time: ' + what + ' keeps about ' + H.room + ' days at room temperature (open it by ' +
             gDay(isoAdd(hd, H.room)) + ') or about ' + H.cold + ' days in the cold (by ' + gDay(isoAdd(hd, H.cold)) + ').'
           : cap(what) + ' can wait about ' + H.room + ' days at room temperature, or about ' + H.cold + ' days in the cold, before it is opened.') :
       'Open ' + what + ' when it is ready: at room temperature it soon starts to pin inside the bag. If it has to wait, it keeps about ' +
         H.cold + ' days in the cold' + (hd ? ' (until ' + gDay(isoAdd(hd, H.cold)) + ')' : '') + '.';
-    h += '<div class="ghold">' + ic('fridge') + '<div>' + esc(txt2 + ' The harvests move back by the days it waits.' + (H.note ? ' ' + H.note : '')) + '</div></div>';
+    if (!H.none) h += '<div class="ghold">' + ic('fridge') + '<div>' + esc(txt2 + ' The harvests move back by the days it waits.' + (H.note ? ' ' + H.note : '')) + '</div></div>';
     h += '<div class="glegend">' + Object.keys(g.phases).map(function (k) { return '<span class="ph-' + k + '"><i></i>' + esc(g.phases[k]) + '</span>'; }).join('') + '</div>';
     return h + '</div>';
   }
@@ -3057,7 +3138,9 @@
     var shown = filtered('sub', items);
     var cards = shown.map(function (x) {
       var b = x.b, s = x.s, age = daysSince(b.inoc), exp = fruitDate(b), ph = batches[b.batch];
-      var next = s.n.grow && exp ? (exp > midnight(Date.now()) ? 'Fruiting from ' : 'Fruiting date was ') + fmtDate(exp) + ' (' + relDays(exp) + ')' : '';
+      var mustAt = exp ? exp + MQDefaults.rule(b.species).holdMust * DAY : 0;
+      var next = s.n.grow && exp ? (exp > midnight(Date.now()) ? 'Ready to fruit from ' + fmtDate(exp) + ' (' + relDays(exp) + ')' :
+                 'Ready since ' + fmtDate(exp) + ': at room temperature, must go to fruiting by ' + fmtDate(mustAt) + ' (' + relDays(mustAt) + ')') : '';
       return '<div class="card tap" data-sbatch="' + esc(b.batch) + '"><div class="card-h"><h2>' + esc(b.batch) + (ph ? statusTag(ph) : '') + '</h2>' +
         '<span class="meta">' + esc(kg(s.grams)) + '</span></div>' +
         '<div class="muted">' + esc([shortSpecies(b.species), b.inoc ? 'inoculated ' + fmtDate(b.inoc) + (age != null ? ' (day ' + age + ')' : '') : '', (b.bags || 0) + ' bags'].filter(Boolean).join(' - ')) + '</div>' +
@@ -3829,6 +3912,14 @@
       toast(plural(todo.length, 'bag') + ' sent to fruiting');
       return showBatch(fb);
     }
+    if (act === 'batchFridge') {
+      var cb = currentSubBatch, ct = uid(), cold = bagsOf(cb).filter(function (bag) { var st = bagState(bag); return bagCat(st) === 'grow' && !st.fridge; });
+      if (!cold.length) return toast('No bags left to put in the fridge');
+      cold.forEach(function (bag) { addEvent({ bag: bag, type: 'fridge', bulk: ct }, true); });
+      persist(); sync();
+      toast(plural(cold.length, 'bag') + ' into the fridge');
+      return showBatch(cb);
+    }
     if (act === 'batchDiscard') {
       var db = currentSubBatch, dwhy = picked('bdisc'), fin = /^Finished/.test(dwhy);
       var rest = bagsOf(db).filter(function (bag) { return !bagState(bag).discard; });
@@ -3873,6 +3964,7 @@
     if (act === 'cultEdit' || act === 'cultDup') return CULT_FORM[kindOf(currentCultBatch)](act === 'cultEdit' ? 'edit' : 'dup', currentCultBatch);
     if (act === 'cultSave') return CULT_SAVE[curKind]();
     if (act === 'sub') { if (onView('data')) listFrom = 'data'; return show('sub'); }
+    if (act === 'stockSp') { cfg.flt.sub = { sp: t.dataset.sp, st: 'active' }; save('mq_cfg', cfg); return show('sub'); }
     if (act === 'subRefresh') return loadOverview(true);
     if (act === 'statDays') { cfg.statDays = [30, 90, 180].indexOf(+t.dataset.days) >= 0 ? +t.dataset.days : 180; save('mq_cfg', cfg); return renderStats(); }
     if (act === 'beBasis') { cfg.beBasis = t.dataset.basis === 'dry' ? 'dry' : 'wet'; save('mq_cfg', cfg); return renderStats(); }
@@ -3920,6 +4012,12 @@
     }
     if (act === 'home') return show('home');
     if (act === 'batches') return backToData();
+    if (act === 'saveFridge') {
+      addEvent({ bag: currentBag, type: 'fridge' });
+      var fdays = MQDefaults.rule((batches[batchOf(currentBag)] || overviewBatch(batchOf(currentBag)) || {}).species).fridgeMust;
+      toast(currentBag + ' into the fridge - fruit it by ' + shortDate(midnight(Date.now()) + fdays * DAY));
+      return afterBagAction();
+    }
     if (act === 'saveFruiting') {
       addEvent({ bag: currentBag, type: 'fruiting' });
       toast(currentBag + ' sent to fruiting');
@@ -3958,7 +4056,7 @@
     }
     if (act === 'void') {
       var e = events.filter(function (x) { return x.id === t.dataset.id; })[0]; if (!e) return;
-      var what = e.type === 'harvest' ? 'Delete the ' + grams(e.grams) + ' entry?' : e.type === 'fruiting' ? 'Undo sent to fruiting?' :
+      var what = e.type === 'harvest' ? 'Delete the ' + grams(e.grams) + ' entry?' : e.type === 'fruiting' ? 'Undo sent to fruiting?' : e.type === 'fridge' ? 'Undo into the fridge?' :
                  e.type === 'pinning' ? 'Undo pins seen?' : e.type === 'discard' ? 'Undo the discard?' : 'Delete this entry?';
       if (!confirm(what)) return;
       e.voided = true;
@@ -4107,7 +4205,7 @@
   function manyMode() { return on('bulkScan') && cfg.scanMode === 'many'; }
   function scanActs() {
     if (scanList.kind) return [['stage', 'Stage'], ['discard', 'Finish or discard']];
-    var a = [['fruiting', 'Sent to fruiting']];
+    var a = [['fruiting', 'Sent to fruiting'], ['fridge', 'Into the fridge']];
     if (on('pinning')) a.push(['pinning', 'Pins seen']);
     a.push(['harvest', 'Harvest']);
     if (on('atRisk') || on('keep')) a.push(['check', 'Looks clean']);
@@ -4126,20 +4224,20 @@
   function scanItemSub(bag) {
     if (isCulture(bag)) { var u = unitStatus(bag); return u.label + (u.last ? ', logged ' + shortDate(u.last.ts) : ''); }
     var st = bagState(bag), c = bagCat(st), f = st.harvests.length;
-    return c === 'grow' ? 'Incubating' : c === 'lost' ? 'Discarded - ' + st.discard.reason : c === 'done' ? 'Finished' :
+    return c === 'grow' ? (st.fridge ? 'In the fridge since ' + shortDate(st.fridge.ts) : 'Incubating') : c === 'lost' ? 'Discarded - ' + st.discard.reason : c === 'done' ? 'Finished' :
            f ? plural(f, 'harvest') + ', ' + kg(bagTotal(bag)) : 'Fruiting since ' + shortDate(st.fruiting.ts);
   }
   function scanSaveText() {
     var n = scanList.items.length, unit = scanList.kind ? KINDS[scanList.kind].unit : 'bag';
     if (scanAct === 'harvest') return 'Save ' + plural(scanList.items.filter(function (it) { return parseFloat(it.g) > 0; }).length, 'harvest');
-    return scanAct === 'fruiting' ? 'Sent to fruiting - ' + plural(n, unit) : scanAct === 'pinning' ? 'Pins seen - ' + plural(n, unit) :
+    return scanAct === 'fruiting' ? 'Sent to fruiting - ' + plural(n, unit) : scanAct === 'fridge' ? 'Into the fridge - ' + plural(n, unit) : scanAct === 'pinning' ? 'Pins seen - ' + plural(n, unit) :
            scanAct === 'check' ? 'Looks clean - ' + plural(n, unit) : scanAct === 'stage' ? 'Save the stage for ' + plural(n, unit) :
            scanAct === 'discard' ? 'Save for ' + plural(n, unit) : 'Pick what happened first';
   }
   // the Save button wakes up once the action has what it needs: a reason, a stage, or at least one weight
   function scanSaveState() {
     var b = $('#bulkBox [data-act="scanSave"]'); if (!b) return;
-    b.disabled = !(scanAct === 'fruiting' || scanAct === 'pinning' || scanAct === 'check' || scanAct === 'harvest' && scanList.items.some(function (it) { return parseFloat(it.g) > 0; }) ||
+    b.disabled = !(scanAct === 'fruiting' || scanAct === 'fridge' || scanAct === 'pinning' || scanAct === 'check' || scanAct === 'harvest' && scanList.items.some(function (it) { return parseFloat(it.g) > 0; }) ||
                    scanAct === 'discard' && !!picked('bkWhy') || scanAct === 'stage' && !!picked('bkStage'));
     b.querySelector('span').textContent = scanSaveText();
   }
@@ -4215,6 +4313,9 @@
       } else if (scanAct === 'fruiting') {
         if (st.fruiting || st.harvests.length) { skipped++; return; }
         e = { bag: bag, type: 'fruiting' };
+      } else if (scanAct === 'fridge') {
+        if (st.fruiting || st.harvests.length || st.fridge) { skipped++; return; }
+        e = { bag: bag, type: 'fridge' };
       } else if (scanAct === 'pinning') {
         if (st.pinning || st.harvests.length) { skipped++; return; }
         e = { bag: bag, type: 'pinning' };

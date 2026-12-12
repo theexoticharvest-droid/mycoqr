@@ -327,6 +327,238 @@
     source: 'From the Chestnut guide on mycoqr.com (read 7 Dec 2026) and the growing guides and studies it cites. The stage days and ' +
             'keeping times are that guide\'s: your own bags may run faster or slower.'
   }, {
+    id: 'NM',
+    name: 'Nameko',
+    aka: 'Butterscotch mushroom',
+    latin: 'Pholiota microspora',
+    intro: 'Small, glossy orange-brown caps on pale stems, packed in tight clusters on hardwood; sold as Pholiota nameko. A cousin of the ' +
+           'chestnut mushroom, but smaller and slippery. It pins only in a cool, very humid room, and young pins die if the surface ' +
+           'dries, so it is not an easy first grow.',
+    glance: [
+      ['Incubation', '19–24 °C', 'never 25 °C or more; it needs no light'],
+      ['Fruiting room', '12–18 °C', 'best mushrooms at 10–14 °C'],
+      ['Humidity', '90–95%', '98–100% while pins form'],
+      ['Fresh air', 'CO₂ under 1,200 ppm', ''],
+      ['Light', '8 hours a day', 'low light is enough'],
+      ['Spawn rate', '2–5%', 'of the wet substrate weight'],
+      ['Substrate', 'Masters mix', 'wetter than most: about 65% water'],
+      ['Opening the bag', 'Cut the top off', 'leave about 10 cm standing; scratch the top lightly'],
+      ['To start fruiting', 'A cool, very humid room', 'a chill first is optional'],
+      ['Harvests', '1–2 flushes', 'the second is hard to get']
+    ],
+    stages: [
+      culture(-36), spawn(-22), BAGS,
+      { key: 'fruit', day: 14, title: 'Fully colonised', sub: 'cut the top off, scratch it lightly', art: 'colonised', to: 'fruit' },
+      { key: 'h1', day: 28, title: 'First harvest', sub: '', art: 'harvest1', to: 'fruit' },
+      { key: 'h2', day: 49, title: 'Second harvest', sub: 'if the bag gives one', art: 'harvest2' }
+    ],
+    phases: PHASES,
+    hold: { stage: 'fruit', room: 30, cold: 60 },
+    steps: [
+      ['Culture', 'Start an agar plate or LC jar about five weeks before the bags. About 14 days to be ready for grain.'],
+      ['Grain spawn', 'Inoculate the grain from the plate or jar. About 22 days until it is fully colonised.'],
+      ['Substrate bags (day 0)', 'Masters mix, sterilised, made wetter than usual: about 65% water. Spawn at 2–5% of the wet weight. ' +
+        'Incubate at 19–24 °C; the mycelium needs no light, and a room at 25 °C or more hurts it at any stage.'],
+      ['Colonising', 'About 14 days. It keeps ripening after the bag looks full: a bag left warm a little longer pins sooner once opened.'],
+      ['Fruiting', 'Cut the top off the bag, leaving about 10 cm of plastic standing, and scratch the top of the block lightly: deep ' +
+        'scratches break the mycelium up. Move it to a cool room, 12–18 °C (10–14 °C gives the best mushrooms), with the air as wet ' +
+        'as you can make it while pins form, 98–100%, then 90–95%. Low light is enough. A chill first is optional.'],
+      ['First harvest (about day 28)', 'Pins are ready 5–10 days after they show, so check every day. Cut the whole cluster at its base.'],
+      ['Second harvest (about day 49)', 'About 3 weeks later, if it comes: it is hard to get, and smaller. Cut the old stems back to the ' +
+        'surface, rest the bag a week without misting, then soak it for 20 minutes in cold water.']
+    ],
+    pick: {
+      marks: ['Caps still rounded and glossy, the veils under them unbroken.', 'Cut the whole cluster at its base.'],
+      late: 'Caps opened out flat.',
+      keep: 'About 5 days in the fridge: cool it as soon as it is picked, loose in a paper bag or a container that breathes.'
+    },
+    problems: [
+      ['Pins turn brown and die', 'The surface dried out. Keep the humidity at its highest while they form.'],
+      ['No pins', 'The room is too warm, or too dry while pins should form: nameko needs the drop to a cool fruiting room.'],
+      ['Soft flesh, stretched stems', 'Too warm: trials saw it from about 17 °C.'],
+      ['Long, stringy stems, small caps', 'Too much CO₂. Give the room more fresh air.'],
+      ['Dull, dry caps', 'Humidity under about 88–90%, or air blowing straight onto the fruit.'],
+      ['Green mould', 'Green, powdery patches; bags that are slow to pin carry more risk.']
+    ],
+    keeps: [['Agar plates', '~30 days', '~90 days'], ['Liquid culture', '~60 days', '~120 days'], ['Grain spawn', '~30 days', '~60 days'],
+            ['Colonised bags', '~30 days', '~60 days'], ['Fresh mushrooms', '', '~5 days']],
+    source: 'From the Nameko guide on mycoqr.com (read 13 Dec 2026) and the growing guides and studies it cites. The stage days and ' +
+            'keeping times are that guide\'s: your own bags may run faster or slower.'
+  }, {
+    id: 'PP',
+    name: 'Pioppino',
+    aka: 'Black poplar mushroom',
+    latin: 'Cyclocybe aegerita',
+    intro: 'Brown caps on long, crisp, pale stems, often with a ring where the veil tore, in clusters on hardwood. Not the chestnut ' +
+           'mushroom and not shimeji, though it is sometimes sold under those names. It is slow: about 40 days from the bags to the first harvest.',
+    glance: [
+      ['Incubation', '21–26 °C', ''],
+      ['Fruiting room', '12–18 °C', 'a 5–10 °C drop starts the pins'],
+      ['Humidity', '90–95%', '95–100% while pins form'],
+      ['Fresh air', 'CO₂ under 2,000 ppm', ''],
+      ['Light', '12 hours a day', ''],
+      ['Spawn rate', '2–5%', 'of the wet substrate weight'],
+      ['Substrate', 'Masters mix', 'hardwood sawdust and soy hulls, sterilised'],
+      ['Opening the bag', 'An X or a small split', 'usually in the side of the bag'],
+      ['Harvests', '1–2 flushes', 'the second is not sure']
+    ],
+    stages: [
+      culture(-42), spawn(-28), BAGS,
+      { key: 'fruit', day: 20, title: 'Fully colonised', sub: 'cut an X, move to fruiting', art: 'colonised', to: 'fruit' },
+      { key: 'h1', day: 40, title: 'First harvest', sub: '', art: 'harvest1', to: 'fruit' },
+      { key: 'h2', day: 54, title: 'Second harvest', sub: 'if the bag flushes again', art: 'harvest2' }
+    ],
+    phases: PHASES,
+    hold: { stage: 'fruit', room: 30, cold: 60, note: 'A waiting bag may pin inside: pins that start in the bag usually abort, so scrape them off before opening it.' },
+    steps: [
+      ['Culture', 'Start an agar plate or LC jar about six weeks before the bags. About 14 days to be ready for grain.'],
+      ['Grain spawn', 'Inoculate the grain from the plate or jar. About 28 days until it is fully colonised. Its mycelium is fine, so ' +
+        'finished spawn may not look thick and white.'],
+      ['Substrate bags (day 0)', 'Masters mix, sterilised. Spawn at 2–5% of the wet weight. Incubate at 21–26 °C.'],
+      ['Colonising', 'About 20 days. The finished bag may not look very white either. A bag left waiting may start pins inside; they ' +
+        'usually abort, so scrape them off before opening.'],
+      ['Fruiting', 'Cut an X or a small split, usually in the side of the bag, and move it to a humid, lit fruiting room 5–10 °C cooler ' +
+        'than incubation (12–18 °C). Young pins dry out easily: keep the air at 95–100% while they form, then 85–95%.'],
+      ['First harvest (about day 40)', 'When the caps have opened and their edges begin to roll, as the veils break. Twist the whole ' +
+        'cluster off at once; the torn veil stays on each stem as its ring.'],
+      ['Second harvest (about day 54)', 'About 14 days later, if it comes: some growers get a second flush, others do not.']
+    ],
+    pick: {
+      marks: ['Caps open, edges starting to roll, the first veils breaking.', 'Take the whole cluster at its base.'],
+      late: 'Caps opened right out and flattened: they keep less well.',
+      keep: 'About 7 days in the fridge, in a paper bag. Picked before the veils break, they keep longer.'
+    },
+    problems: [
+      ['Pins stall or dry out', 'The humidity dropped, even briefly: young pioppino pins dry out easily.'],
+      ['Pale or stretched fruit', 'Too warm, too dark, or too much CO₂.'],
+      ['No fruit from one strain', 'Strains differ a lot: some fruit well, others not at all. Buy a strain sold for blocks.'],
+      ['Pins inside a waiting bag', 'They usually abort: scrape them off before opening the bag.']
+    ],
+    keeps: [['Agar plates', '~30 days', '~90 days'], ['Liquid culture', '~60 days', '~120 days'], ['Grain spawn', '~45 days', '~60 days'],
+            ['Colonised bags', '~30 days', '~60 days'], ['Fresh mushrooms', '', '~7 days']],
+    source: 'From the Pioppino guide on mycoqr.com (read 13 Dec 2026) and the growing guides and studies it cites. The stage days and ' +
+            'keeping times are that guide\'s: your own bags may run faster or slower.'
+  }, {
+    id: 'MT',
+    name: 'Maitake',
+    aka: 'Hen of the woods',
+    latin: 'Grifola frondosa',
+    intro: 'A soft, grey-brown rosette of wavy, overlapping fronds on one thick, branched base. Not chicken of the woods. It is hard ' +
+           'to grow: slow, fussy about the strain, and it forms a primordium in the sealed bag before it is opened. Left waiting too ' +
+           'long, it fruits badly inside the bag.',
+    glance: [
+      ['Incubation', '20–24 °C', 'the block runs 2–3 °C warmer than the air'],
+      ['Fruiting room', '12–18 °C', ''],
+      ['Humidity', '75–85%', '95% in the sealed bag while the primordium forms'],
+      ['Fresh air', 'CO₂ under 1,000 ppm', 'once open; 2,000–5,000 in the sealed bag first'],
+      ['Light', '8 hours a day', 'some growers give more light than for most'],
+      ['Spawn rate', '3–6%', 'of the wet substrate weight'],
+      ['Substrate', 'Oak sawdust', 'masters mix works; drier than most, 57–63% water'],
+      ['Opening the bag', 'Cut the corners', 'open more once the fronds are a few cm long'],
+      ['To start fruiting', '10–16 °C, 95% RH', '5–10 days in the sealed bag, 4–8 air changes an hour'],
+      ['Harvests', '1–2 flushes', 'often just one']
+    ],
+    stages: [
+      culture(-34), spawn(-20), BAGS,
+      { key: 'fruit', day: 30, title: 'Fully colonised', sub: 'keep it sealed until the primordium forms', art: 'primordium', to: 'fruit' },
+      { key: 'h1', day: 75, title: 'First harvest', sub: '', art: 'harvest1', to: 'fruit' },
+      { key: 'h2', day: 105, title: 'Second harvest', sub: 'if the bag gives one', art: 'harvest2' }
+    ],
+    phases: PHASES,
+    hold: { stage: 'fruit', room: 30, cold: 90, note: 'A warm wait is not a pause: check waiting bags for a dark primordium inside. Left too long, the fronds come out badly.' },
+    steps: [
+      ['Culture', 'Start an agar plate or LC jar about five weeks before the bags. About 14 days to be ready for grain.'],
+      ['Grain spawn', 'Inoculate the grain from the plate or jar. About 20 days until it is fully colonised.'],
+      ['Substrate bags (day 0)', 'Oak sawdust if you can; masters mix works. Run it a little drier than most (57–63% water) and keep ' +
+        'the bran modest: maitake loses easily to moulds. Spawn at 3–6%. Buy a strain sold for indoor blocks: many fruit poorly.'],
+      ['Colonising', 'About 30 days at 20–24 °C; set the room for the block, which runs 2–3 °C warmer than the air. A white bag is not ' +
+        'a finished one: it goes on maturing and grows a skin on top, sometimes with orange-brown patches.'],
+      ['The primordium', 'A dark grey, brain-like lump forms on top of the block inside the sealed bag, often beaded with yellowish ' +
+        'drops: leave them alone. Keep the bag sealed (inside it the air is about 95% humid and high in CO₂) and cool it to 10–16 °C ' +
+        'for 5–10 days.'],
+      ['Opening and fruiting', 'Open when the grey knobs begin to branch, or the primordium nearly touches the filter: cut the bag\'s ' +
+        'corners first, then open more once the fronds are a few cm long. Opened too early it can abort; too late, the fronds form ' +
+        'badly. Then 12–18 °C, 75–85% humidity and CO₂ under 1,000 ppm, in a room of its own if you can.'],
+      ['First harvest (about day 75)', 'When the fronds have grown out and darkened, still firm. Turn a frond over: the pores should stop ' +
+        '2–3 mm short of its edge. Hold the cluster by its base and cut the thick base with a sharp knife.'],
+      ['Second harvest (about day 105)', 'About 30 days later on a bag that gives one, often 30–50% lighter. Many growers harvest once ' +
+        'and start a new bag instead.']
+    ],
+    pick: {
+      marks: ['Fronds open and darkened, their edges still curled under.', 'Cut the whole cluster at its thick base.'],
+      late: 'Soft, dropping white spores, or smelling fishy.',
+      keep: 'About 5 days in the fridge, wrapped in paper, its surface dry.'
+    },
+    problems: [
+      ['No fruit, or poor fruit', 'The strain: many maitake strains fruit poorly or not at all. Test a new strain before growing it at scale.'],
+      ['Primordium aborts or grows badly', 'The bag was opened at the wrong time: too early, or too late.'],
+      ['Small, thin caps', 'Too much CO₂ once the bag is open, above about 1,500 ppm. Give more fresh air.'],
+      ['Dry, shrivelled primordium', 'The air is too dry.'],
+      ['A sour smell', 'Bacteria, from water on the fruit or condensation when the room\'s temperature swings. Mist the air, not the ' +
+        'mushroom, keep the temperature steady, and stop misting a day before harvest.'],
+      ['Green mould on the block', 'Maitake competes poorly, and a rich mix feeds moulds: keep the bran modest.'],
+      ['Soft, fishy-smelling cluster', 'Left too long. Pick on time.']
+    ],
+    keeps: [['Agar plates', '~30 days', '~90 days'], ['Liquid culture', '~60 days', '~120 days'], ['Grain spawn', '~30 days', '~60 days'],
+            ['Colonised bags', '~30 days', '~90 days'], ['Fresh mushrooms', '', '~5 days']],
+    source: 'From the Maitake guide on mycoqr.com (read 13 Dec 2026) and the growing guides and studies it cites. The stage days and ' +
+            'keeping times are that guide\'s; published spawn runs for maitake range from under three weeks to ten.'
+  }, {
+    id: 'CM',
+    name: 'Cordyceps',
+    aka: 'Scarlet caterpillar club',
+    latin: 'Cordyceps militaris',
+    intro: 'Orange clubs with no cap and no gills, grown in jars of brown rice and broth. There is no grain spawn: liquid culture goes ' +
+           'straight into the jar, which is also where it fruits, once. Dark while the rice colonises, then light.',
+    glance: [
+      ['Incubation', '18–21 °C', 'in the dark; above 20 °C a white mould comes'],
+      ['Fruiting room', '16–20 °C', 'in the light; a spike into the high 20s aborts every pin'],
+      ['Humidity', '80–90%', 'the room\'s air: the jar stays closed'],
+      ['Light', '12–16 hours a day', 'on a timer, a light on each shelf'],
+      ['Substrate', 'Brown rice and broth', 'in filter-lid jars, sterilised; e.g. 28 g rice and 46 ml broth a pint jar'],
+      ['Inoculation', '1–2 ml of liquid culture', 'through the lid\'s filter'],
+      ['Harvests', 'One per jar', '']
+    ],
+    stages: [
+      { key: 'culture', day: -14, title: 'Liquid culture', sub: 'made ready before the jars', art: 'culture', to: 'cult' },
+      { key: 'bags', day: 0, title: 'Jars made', sub: 'rice and broth, sterilised, inoculated', art: 'jar', to: 'inc' },
+      { key: 'fruit', day: 15, title: 'Light on', sub: 'once the rice is colonised', art: 'jarlit', to: 'fruit' },
+      { key: 'h1', day: 55, title: 'Harvest', sub: 'one harvest a jar', art: 'harvest1' }
+    ],
+    phases: { cult: 'Liquid culture', inc: 'Dark', fruit: 'Light' },
+    hold: null,
+    steps: [
+      ['Liquid culture', 'Make the LC ready before the jars. Keep a known-good stock in the fridge (4 °C) and count the transfers from ' +
+        'it: most lines stop fruiting after 2 to 6 transfers, though the mycelium still grows.'],
+      ['Jars (day 0)', 'Brown rice with a nutrient broth (a protein or yeast source, a sugar or starch, and minerals) in filter-lid jars: ' +
+        'for example 28 g of rice and 46 ml of broth in a pint jar. Pressure-sterilise for 30 minutes to 3 hours, let them cool, then ' +
+        'put 1–2 ml of LC in through the filter. No grain spawn: bags of grain spawn did not colonise well in a farm trial.'],
+      ['Dark (about 15 days)', 'Keep the jars dark at 18–21 °C while the rice colonises. Warmer than 20 °C invites a white mould, Calcarisporium.'],
+      ['Light (from about day 15)', 'Move the colonised jars to a cooler room, 16–20 °C, with light on a timer, 12–16 hours a day. The lid ' +
+        'stays on. The jar turns orange and the clubs grow toward the light, so light each shelf evenly. Never let it get hot: a spike ' +
+        'into the high 20s aborted every pin in a farm trial.'],
+      ['Harvest (about day 55)', 'When the clubs stop growing or reach the lid; in some strains the tips swell and get bumpy. One harvest a jar.'],
+      ['Drying', 'Dry at 35–55 °C until crisp; dried clubs weigh about 13% of the fresh weight. Fresh, they keep up to 3 days in the fridge.']
+    ],
+    pick: {
+      marks: ['Clubs at full height, up near the lid.', 'Tips swollen and bumpy, in some strains.'],
+      late: 'Clubs still short and growing: give it more days in the light.',
+      lateLabel: 'Not yet',
+      keep: 'Fresh: up to 3 days in the fridge, in a bag with a paper towel round them. Most cordyceps is dried.'
+    },
+    problems: [
+      ['Jars colonise but never fruit', 'The strain, or a tired culture line. Try another strain, or go back to the cold stock.'],
+      ['Pins stop and die', 'Heat: a spike into the high 20s °C.'],
+      ['Twisted clubs, or none', 'Too warm: above about 20 °C it deforms or does not grow.'],
+      ['White fuzz over the mycelium', 'Calcarisporium, a mould that comes with a warm start. The jar\'s own mycelium is white too, until light turns it orange.'],
+      ['Clubs leaning one way', 'Light from one side: light each shelf evenly.'],
+      ['Jar still white', 'Not enough light, or a culture line fading over transfers.']
+    ],
+    keeps: [['Fresh clubs', '', '~3 days']],
+    keepNote: 'Keep a known-good culture stock cold (4 °C) and count transfers from it: most lines lose their fruiting after 2 to 6 transfers.',
+    source: 'From the Cordyceps guide on mycoqr.com (read 13 Dec 2026) and the farm trial and lab papers it cites. Its days are that guide\'s ' +
+            'reading of a jar; sources differ, from about 6 weeks to 75 days to harvest.'
+  }, {
     id: 'GL',
     name: 'Reishi',
     aka: 'Lingzhi',
@@ -674,32 +906,44 @@
 
   // ---- chestnut: a long, slender stem with the ring left by the veil, and a small scaly cap, golden-brown and shiny.
   // late: opened flat and paler
-  function chestDefs(id) {
-    return rad(id + 'n', .5, .2, .85, [[0, '#7a3812'], [.5, '#a5551c'], [1, '#d28a3b']]) +
-      lin(id + 'u', 1, 0, [[0, '#fbf2dc'], [.6, '#f0e0bc'], [1, '#d9c193']]) + lin(id + 'v', 0, 1, [[0, '#d39a55'], [1, '#b47a3c']]);
+  // the same small-capped cluster mushroom in other colours: chestnut (golden, scaly), nameko (glossy orange, slippery), pioppino
+  // (dark brown, paler rim, a clear ring)
+  var CPAL = {
+    CN: { cap: ['#7a3812', '#a5551c', '#d28a3b'], stem: ['#fbf2dc', '#f0e0bc', '#d9c193'], old: ['#d39a55', '#b47a3c'], line: '#6b300f', oldLine: '#8a5424',
+          stemLine: '#cdb385', ring: '#c4904e', scales: '#5a260b', shine: .5 },
+    NM: { cap: ['#8d3c0c', '#c0601c', '#e2873a'], stem: ['#fdf6e8', '#f3e6cc', '#e0cca4'], old: ['#d9944a', '#bf7630'], line: '#7a320b', oldLine: '#9a5a22',
+          stemLine: '#dccaa6', ring: '', scales: '', shine: .75 },
+    PP: { cap: ['#3f2a1b', '#6a4a31', '#b08b66'], stem: ['#fbf7ee', '#efe6d4', '#d8c8aa'], old: ['#9c7b5a', '#7d5f43'], line: '#2f1f14', oldLine: '#5c4430',
+          stemLine: '#d3c3a4', ring: '#a08664', scales: '', shine: .3 }
+  };
+  function chestDefs(id, p) {
+    p = p || CPAL.CN;
+    return rad(id + 'n', .5, .2, .85, [[0, p.cap[0]], [.5, p.cap[1]], [1, p.cap[2]]]) +
+      lin(id + 'u', 1, 0, [[0, p.stem[0]], [.6, p.stem[1]], [1, p.stem[2]]]) + lin(id + 'v', 0, 1, [[0, p.old[0]], [1, p.old[1]]]);
   }
-  function chest(id, bx, by, tx, ty, w, cw, ch, late, seed) {
+  function chest(id, bx, by, tx, ty, w, cw, ch, late, seed, p) {
+    p = p || CPAL.CN;
     var L = by - ty, lean = Math.atan2(tx - bx, L) * 180 / Math.PI, R = rng(seed), mx = (bx + tx) / 2 + (R() - .5) * 3, my = ty + L * .5;
     var s = '<path d="M' + r1(bx - w / 2) + ' ' + r1(by) + ' Q' + r1(mx - w / 2) + ' ' + r1(my) + ' ' + r1(tx - w * .42) + ' ' + r1(ty + 1) +
-      ' L' + r1(tx + w * .42) + ' ' + r1(ty + 1) + ' Q' + r1(mx + w / 2) + ' ' + r1(my) + ' ' + r1(bx + w / 2) + ' ' + r1(by) + ' Z" fill="url(#' + id + 'u)" stroke="#cdb385" stroke-width=".45"/>';
+      ' L' + r1(tx + w * .42) + ' ' + r1(ty + 1) + ' Q' + r1(mx + w / 2) + ' ' + r1(my) + ' ' + r1(bx + w / 2) + ' ' + r1(by) + ' Z" fill="url(#' + id + 'u)" stroke="' + p.stemLine + '" stroke-width=".45"/>';
     var ry = ty + Math.min(5, L * .22), rx = tx + (mx - tx) * .2;
-    s += '<path d="M' + r1(rx - w * .55) + ' ' + r1(ry) + ' Q' + r1(rx) + ' ' + r1(ry + 1.2) + ' ' + r1(rx + w * .55) + ' ' + r1(ry) + '" fill="none" stroke="#c4904e" stroke-width=".8"/>';
+    if (p.ring) s += '<path d="M' + r1(rx - w * .55) + ' ' + r1(ry) + ' Q' + r1(rx) + ' ' + r1(ry + 1.2) + ' ' + r1(rx + w * .55) + ' ' + r1(ry) + '" fill="none" stroke="' + p.ring + '" stroke-width=".8"/>';
     var c = '<g transform="rotate(' + r1(lean * .75) + ' ' + r1(tx) + ' ' + r1(ty) + ')">';
     if (late) {
       c += '<path d="M' + r1(tx - cw / 2) + ' ' + r1(ty - ch * .1) + ' Q' + r1(tx - cw * .25) + ' ' + r1(ty - ch * .55) + ' ' + r1(tx) + ' ' + r1(ty - ch * .6) +
            ' Q' + r1(tx + cw * .25) + ' ' + r1(ty - ch * .55) + ' ' + r1(tx + cw / 2) + ' ' + r1(ty - ch * .1) +
            ' Q' + r1(tx + cw * .25) + ' ' + r1(ty + ch * .35) + ' ' + r1(tx) + ' ' + r1(ty + ch * .2) + ' Q' + r1(tx - cw * .25) + ' ' + r1(ty + ch * .35) + ' ' + r1(tx - cw / 2) + ' ' + r1(ty - ch * .1) +
-           ' Z" fill="url(#' + id + 'v)" stroke="#8a5424" stroke-width=".6"/>';
+           ' Z" fill="url(#' + id + 'v)" stroke="' + p.oldLine + '" stroke-width=".6"/>';
       c += '<path d="M' + r1(tx - cw * .42) + ' ' + r1(ty) + ' Q' + r1(tx) + ' ' + r1(ty + ch * .4) + ' ' + r1(tx + cw * .42) + ' ' + r1(ty) + '" fill="none" stroke="#ead4a8" stroke-width="1.1"/>';
     } else {
       c += '<path d="M' + r1(tx - cw / 2) + ' ' + r1(ty + ch * .15) + ' C' + r1(tx - cw / 2) + ' ' + r1(ty - ch * .85) + ' ' + r1(tx - cw * .24) + ' ' + r1(ty - ch) + ' ' + r1(tx) + ' ' + r1(ty - ch) +
            ' C' + r1(tx + cw * .24) + ' ' + r1(ty - ch) + ' ' + r1(tx + cw / 2) + ' ' + r1(ty - ch * .85) + ' ' + r1(tx + cw / 2) + ' ' + r1(ty + ch * .15) +
-           ' Q' + r1(tx) + ' ' + r1(ty + ch * .45) + ' ' + r1(tx - cw / 2) + ' ' + r1(ty + ch * .15) + ' Z" fill="url(#' + id + 'n)" stroke="#6b300f" stroke-width=".55"/>';
-      for (var i = 0; i < 8; i++) {   // the scales
+           ' Q' + r1(tx) + ' ' + r1(ty + ch * .45) + ' ' + r1(tx - cw / 2) + ' ' + r1(ty + ch * .15) + ' Z" fill="url(#' + id + 'n)" stroke="' + p.line + '" stroke-width=".55"/>';
+      if (p.scales) for (var i = 0; i < 8; i++) {   // the scales
         var u = (R() - .5) * 1.5, sx = tx + u * cw * .38, sy = ty - ch * (.7 - R() * .45) + Math.abs(u) * ch * .12, sz = cw * .045;
-        c += '<path d="M' + r1(sx - sz) + ' ' + r1(sy) + ' L' + r1(sx + sz) + ' ' + r1(sy) + ' L' + r1(sx + u * .3) + ' ' + r1(sy + sz * 1.6) + ' Z" fill="#5a260b" opacity=".7"/>';
+        c += '<path d="M' + r1(sx - sz) + ' ' + r1(sy) + ' L' + r1(sx + sz) + ' ' + r1(sy) + ' L' + r1(sx + u * .3) + ' ' + r1(sy + sz * 1.6) + ' Z" fill="' + p.scales + '" opacity=".7"/>';
       }
-      c += el(tx - cw * .15, ty - ch * .6, cw * .15, ch * .14, '#fff3d6', ' opacity=".5"');   // a wet shine
+      c += el(tx - cw * .15, ty - ch * .6, cw * .15, ch * .14, '#fff3d6', ' opacity="' + p.shine + '"');   // a wet shine
     }
     return s + c + '</g>';
   }
@@ -707,10 +951,100 @@
   var CN_BAG = [[-16, -27, 3.4, 13, 6], [17, -29, 3.4, 13, 6], [0, -38, 3.8, 15, 6.5], [-10, -21, 3.2, 12, 5.5], [11, -20, 3.2, 12, 5.5],
                 [-23, -13, 3, 11, 5], [24, -14, 3, 11, 5], [1, -11, 3, 11, 5]];
   var CN_FEW = [[-12, -37, 3.4, 14, 6.5], [13, -39, 3.4, 14, 6.5], [0, -49, 3.6, 15, 7], [-22, -25, 3.2, 13, 6], [22, -27, 3.2, 13, 6]];
-  function chestCluster(id, x, y, k, late, list) {
+  function chestCluster(id, x, y, k, late, list, p) {
+    p = p || CPAL.CN;
     return list.map(function (m, i) {
-      return chest(id, x + m[0] * .3 * k, y, x + m[0] * k, y + m[1] * k, m[2] * k, m[3] * k * (late ? 1.35 : 1), m[4] * k, late, 20 + i);
-    }).join('') + knot(x, y, 8 * k, '#f2e5c8', '#d4bb8a');
+      return chest(id, x + m[0] * .3 * k, y, x + m[0] * k, y + m[1] * k, m[2] * k, m[3] * k * (late ? 1.35 : 1), m[4] * k, late, 20 + i, p);
+    }).join('') + knot(x, y, 8 * k, p.stem[1], p.stemLine);
+  }
+  // nameko: a dense mound of small round caps on short stems; pioppino: fewer, bigger caps on long stems
+  var NM_BAG = [[-14, -16, 3.2, 10, 5.5], [14, -17, 3.2, 10, 5.5], [0, -24, 3.4, 11, 6], [-7, -11, 3, 9.5, 5.2], [8, -12, 3, 9.5, 5.2],
+                [-21, -8, 3, 9, 5], [21, -9, 3, 9, 5], [0, -9, 3, 10, 5.4], [-10, -21, 3, 9.5, 5.2], [11, -22, 3, 9.5, 5.2]];
+  var NM_FEW = [[-11, -22, 3.4, 13, 7], [12, -24, 3.4, 13, 7], [0, -31, 3.6, 14, 7.5], [-21, -14, 3.2, 12, 6.5], [21, -15, 3.2, 12, 6.5], [1, -13, 3.2, 12, 6.5]];
+  var PP_BAG = [[-14, -32, 3.4, 16, 6.5], [15, -34, 3.4, 16, 6.5], [0, -44, 3.8, 18, 7.5], [-24, -18, 3.2, 14, 6], [24, -20, 3.2, 14, 6]];
+  var PP_FEW = [[-13, -40, 3.6, 18, 7.5], [14, -42, 3.6, 18, 7.5], [0, -52, 3.8, 20, 8], [-24, -26, 3.4, 16, 7], [24, -28, 3.4, 16, 7]];
+
+  // ---- maitake: a rosette of wavy, overlapping fronds, grey-brown at the edge and pale towards the thick white base
+  // one frond: a fan from (x, y) towards angle a (degrees, 0 = up), r long and w wide (degrees)
+  function frond(x, y, a, r, w, seed, late) {
+    var R = rng(seed), pts = [], n = 7, i;
+    for (i = 0; i <= n; i++) {
+      var t = i / n, ang = (a - w / 2 + t * w) * Math.PI / 180, rr = r * (.8 + .2 * Math.sin(t * Math.PI) + (R() - .5) * .07);
+      pts.push([x + Math.sin(ang) * rr, y - Math.cos(ang) * rr]);
+    }
+    // a smooth, gently wavy edge through the points
+    var edge = 'M' + r1(pts[0][0]) + ' ' + r1(pts[0][1]);
+    for (i = 1; i < n; i++) edge += ' Q' + r1(pts[i][0]) + ' ' + r1(pts[i][1]) + ' ' + r1((pts[i][0] + pts[i + 1][0]) / 2) + ' ' + r1((pts[i][1] + pts[i + 1][1]) / 2);
+    edge += ' L' + r1(pts[n][0]) + ' ' + r1(pts[n][1]);
+    var body = 'M' + r1(x) + ' ' + r1(y) + ' ' + edge.replace(/^M/, 'L') + ' Z';
+    var inner = 'M' + r1(x) + ' ' + r1(y) + ' ' + pts.map(function (q) { return 'L' + r1(x + (q[0] - x) * .55) + ' ' + r1(y + (q[1] - y) * .55); }).join(' ') + ' Z';
+    var s = '<path d="' + body + '" fill="' + (late ? '#a8988a' : '#7a6c5f') + '" stroke="' + (late ? '#7d7066' : '#4f443b') + '" stroke-width=".55" stroke-linejoin="round"/>';
+    s += '<path d="' + inner + '" fill="' + (late ? '#e4ddd3' : '#d9d0c3') + '" opacity=".75"/>';
+    s += '<path d="' + edge + '" fill="none" stroke="' + (late ? '#8d7f73' : '#4a3f36') + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>';   // the darker rim
+    var ln = '';
+    for (i = 1; i < n; i += 2) ln += 'M' + r1(x + (pts[i][0] - x) * .25) + ' ' + r1(y + (pts[i][1] - y) * .25) + ' L' + r1(x + (pts[i][0] - x) * .9) + ' ' + r1(y + (pts[i][1] - y) * .9);
+    return s + '<path d="' + ln + '" stroke="#3d342d" stroke-width=".4" opacity=".35"/>';
+  }
+  // the whole cluster from its base at (x, y), k = size
+  function maitake(id, x, y, k, seed, late) {
+    var R = rng(seed), s = '', i;
+    // the thick, branched white base
+    s += '<path d="M' + r1(x - 9 * k) + ' ' + r1(y) + ' Q' + r1(x - 7 * k) + ' ' + r1(y - 9 * k) + ' ' + r1(x) + ' ' + r1(y - 12 * k) + ' Q' + r1(x + 7 * k) + ' ' + r1(y - 9 * k) + ' ' +
+         r1(x + 9 * k) + ' ' + r1(y) + ' Z" fill="#efe9de" stroke="#cfc4b2" stroke-width=".6"/>';
+    // back row, then middle, then front: each frond from a point on the base, fanning out and up
+    // [first angle, last angle, fronds, length, fan width (degrees), height of the row on the base]: broad fans, the lower rows
+    // spreading out sideways, overlapping like the layers of a bush
+    var rows = [[-55, 55, 6, 25, 44, -11], [-80, 80, 6, 21, 46, -7], [-100, 100, 6, 16, 48, -3]];
+    rows.forEach(function (rw, ri) {
+      for (i = 0; i < rw[2]; i++) {
+        var a = rw[0] + (i + .5) * (rw[1] - rw[0]) / rw[2] + (R() - .5) * 8, ax = x + Math.sin(a * Math.PI / 180) * 4 * k, ay = y + rw[5] * k + (R() - .5) * 2 * k;
+        s += frond(ax, ay, a, rw[3] * k * (.85 + R() * .3), rw[4] + R() * 12, seed * 31 + ri * 7 + i, late);
+      }
+    });
+    if (late) for (i = 0; i < 30; i++) s += el(x + (R() - .5) * 50 * k, y - R() * 30 * k, .5 + R() * .4, .4 + R() * .3, '#fbfbf7', ' opacity=".9"');   // white spore dust
+    return s;
+  }
+  // the primordium in the sealed bag: a dark grey, brain-like lump on top of the block, beaded with yellowish drops
+  function primordium(cx, cy, seed) {
+    var R = rng(seed), s = '';
+    for (var i = 0; i < 9; i++) {
+      var x = cx + (R() - .5) * 20, y = cy - R() * 6, r = 3 + R() * 3.2;
+      s += el(x, y, r, r * .8, '#6b6661', ' stroke="#4c4844" stroke-width=".5"') + el(x - r * .3, y - r * .3, r * .4, r * .25, '#8f8a84', ' opacity=".8"');
+    }
+    for (i = 0; i < 6; i++) s += el(cx + (R() - .5) * 18, cy - 2 - R() * 6, .9, .9, '#e8c35a', ' opacity=".9"');
+    return s;
+  }
+
+  // ---- cordyceps: a filter-lid jar of brown rice and broth; the rice goes white in the dark, then orange clubs grow up in the light
+  // stage: 0 just made, 1 colonised and turning orange, 2 clubs growing (h = how tall, 0 to 1); bumpy: swollen tips
+  function jar(id, stage, h, seed, bumpy) {
+    var R = rng(seed), s = '<defs>' + lin(id + 'jg', 1, 0, [[0, '#ffffff', .6], [.22, '#ffffff', .12], [.8, '#ffffff', .04], [1, '#9fb1ba', .28]]) +
+      lin(id + 'cl', 1, 0, [[0, '#f59a3a'], [.5, '#ec7a1c'], [1, '#d6620d']]) + '</defs>' + shadow(30);
+    s += '<rect x="31" y="36" width="58" height="74" rx="9" fill="#e3ebee" fill-opacity=".45"/>';   // the glass behind
+    var top = 88, rice = stage === 0 ? '#e9dcc0' : stage === 1 ? '#f6efe2' : '#f3b46e';
+    var bed = 'M32 ' + top + ' Q60 ' + (top - 3) + ' 88 ' + top + ' L88 102 Q88 109 81 109 L39 109 Q32 109 32 102 Z';
+    s += '<defs><clipPath id="' + id + 'rc"><path d="' + bed + '"/></clipPath></defs><path d="' + bed + '" fill="' + rice + '"/>';
+    s += '<g clip-path="url(#' + id + 'rc)">' + scatter(seed, 70, top - 2, stage === 0 ? ['#d8c6a0', '#cdb88e', '#e2d3b3'] : stage === 1 ? ['#ffffff', '#efe6d6', '#f4d2a8'] :
+                                                ['#f6c58c', '#ef9f4f', '#fbe0bd'], [.7, 1.5], [.5, 1], true) + '</g>';
+    if (stage === 0) s += '<path d="M32.5 104 Q60 102.5 87.5 104 L87.5 106 Q60 107.5 32.5 106 Z" fill="#c9a96e" opacity=".5"/>';   // broth in the bottom
+    if (stage === 1) for (var p = 0; p < 7; p++) s += el(38 + R() * 44, top - 1 - R() * 2, 1.1, 1.6, '#f08a2a');   // the first pins
+    if (stage === 2) {
+      var n = 11, cl = '';
+      for (var i = 0; i < n; i++) {
+        var x = 38 + (i + R() * .6) * 44 / n, len = (24 + R() * 22) * h, lean = (R() - .5) * 6, w = 2.4 + R() * .8, ty = top - len;
+        cl += '<path d="M' + r1(x) + ' ' + top + ' Q' + r1(x + lean * .3) + ' ' + r1(top - len * .5) + ' ' + r1(x + lean) + ' ' + r1(ty) + '" fill="none" stroke="url(#' + id + 'cl)" stroke-width="' + r1(w) + '" stroke-linecap="round"/>';
+        cl += el(x + lean, ty - (bumpy ? 1.2 : .4), w * (bumpy ? .95 : .62), w * (bumpy ? 1.35 : .8), bumpy ? '#e0661a' : '#ef8a2c');
+        if (bumpy) for (var b = 0; b < 4; b++) cl += el(x + lean + (R() - .5) * w * 1.2, ty - 1.2 + (R() - .5) * w * 1.6, .45, .45, '#f8b26a');
+        cl += '<path d="M' + r1(x - w * .2) + ' ' + (top - 2) + ' Q' + r1(x + lean * .3 - w * .2) + ' ' + r1(top - len * .5) + ' ' + r1(x + lean - w * .2) + ' ' + r1(ty + 2) + '" fill="none" stroke="#ffd39b" stroke-width=".6" opacity=".7"/>';
+      }
+      s += cl;
+    }
+    s += '<rect x="31" y="36" width="58" height="74" rx="9" fill="url(#' + id + 'jg)" stroke="#9fb0b8" stroke-width="1.1"/>';            // glass
+    s += '<path d="M35.5 44 Q34.5 74 35.5 103" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity=".8"/>';
+    s += '<rect x="34" y="27" width="52" height="10" rx="2" fill="#a7b0b5" stroke="#8a949a" stroke-width=".8"/>' +                        // metal band
+      '<path d="M35 30h50M35 33h50" stroke="#c3cacd" stroke-width=".7"/>';
+    s += '<ellipse cx="60" cy="27" rx="26" ry="3.2" fill="#bcc4c8" stroke="#8a949a" stroke-width=".8"/>' + el(60, 27, 9, 1.6, '#fbfbf8', ' stroke="#d5dadc" stroke-width=".5"');   // lid and filter
+    return s;
   }
 
   // ---- reishi: a conk on its stem. The stem from (sx, sy) up under the cap; the cap's top centred at (cx, cy), rw wide and rh deep.
@@ -920,6 +1254,50 @@
       },
       late: function (id) { return '<defs>' + chestDefs(id) + '</defs>' + shadow(28) + chestCluster(id, 60, 111, 1.55, true, CN_FEW); },
       tile: function (id) { return '<defs>' + chestDefs(id) + '</defs>' + chestCluster(id, 60, 110, 1.6, false, CN_FEW.slice(0, 3)); }
+    },
+    NM: {
+      harvest1: function (id) {
+        return opened(id, { defs: chestDefs(id, CPAL.NM) }, '<ellipse cx="60" cy="68" rx="26" ry="3.6" fill="#e6dccb" opacity=".8"/>' +   // the scratched top
+          chestCluster(id, 60, 70, 1, false, NM_BAG, CPAL.NM));
+      },
+      harvest2: function (id) { return opened(id, { aged: true, defs: chestDefs(id, CPAL.NM) }, chestCluster(id, 60, 70, .9, false, NM_FEW.slice(0, 4), CPAL.NM)); },
+      ready: function (id) {
+        return '<defs>' + chestDefs(id, CPAL.NM) + '</defs>' + shadow(26) + chestCluster(id, 60, 111, 1.7, false, NM_FEW, CPAL.NM) + mark(102, 34, '1', 72, 58) + mark(100, 100, '2', 68, 108);
+      },
+      late: function (id) { return '<defs>' + chestDefs(id, CPAL.NM) + '</defs>' + shadow(28) + chestCluster(id, 60, 111, 1.7, true, NM_FEW, CPAL.NM); },
+      tile: function (id) { return '<defs>' + chestDefs(id, CPAL.NM) + '</defs>' + chestCluster(id, 60, 108, 2, false, NM_FEW.slice(0, 4), CPAL.NM); }
+    },
+    PP: {
+      // fruiting from a split in the side of the bag
+      harvest1: function (id) {
+        return '<defs>' + chestDefs(id, CPAL.PP) + '</defs>' + bag(id, 56, white(35)) + slit(60, 84, 9) + chestCluster(id, 60, 86, .78, false, PP_BAG, CPAL.PP);
+      },
+      harvest2: function (id) {
+        return '<defs>' + chestDefs(id, CPAL.PP) + '</defs>' + bag(id, 56, white(37)) + '<path d="M54 84 Q60 85.6 66 84" fill="none" stroke="#a5b3b9" stroke-width="1.1" stroke-linecap="round"/>' +
+          slit(64, 96, 8) + chestCluster(id, 64, 98, .62, false, PP_BAG.slice(0, 3), CPAL.PP);
+      },
+      ready: function (id) {
+        return '<defs>' + chestDefs(id, CPAL.PP) + '</defs>' + shadow(26) + chestCluster(id, 60, 111, 1.45, false, PP_FEW, CPAL.PP) + mark(104, 22, '1', 72, 34) + mark(100, 100, '2', 68, 108);
+      },
+      late: function (id) { return '<defs>' + chestDefs(id, CPAL.PP) + '</defs>' + shadow(28) + chestCluster(id, 60, 111, 1.45, true, PP_FEW, CPAL.PP); },
+      tile: function (id) { return '<defs>' + chestDefs(id, CPAL.PP) + '</defs>' + chestCluster(id, 60, 110, 1.55, false, PP_FEW.slice(0, 3), CPAL.PP); }
+    },
+    MT: {
+      // colonised and sealed: the dark primordium forming on top inside the bag
+      primordium: function (id) { return bag(id, 66, white(39), primordium(60, 69, 41)); },
+      harvest1: function (id) { return opened(id, {}, maitake(id, 60, 70, 1.05, 43)); },
+      harvest2: function (id) { return opened(id, { aged: true }, maitake(id, 60, 70, .75, 45)); },
+      ready: function (id) { return shadow(30) + maitake(id, 60, 108, 1.75, 47) + mark(106, 30, '1', 90, 52) + mark(100, 104, '2', 70, 104); },
+      late: function (id) { return shadow(30) + maitake(id, 60, 108, 1.75, 49, true); },
+      tile: function (id) { return maitake(id, 60, 106, 1.9, 51); }
+    },
+    CM: {
+      jar: function (id) { return jar(id, 0, 0, 61); },
+      jarlit: function (id) { return jar(id, 1, 0, 63); },
+      harvest1: function (id) { return jar(id, 2, 1, 65, true); },
+      ready: function (id) { return jar(id, 2, 1.05, 67, true) + mark(104, 34, '1', 84, 44) + mark(104, 70, '2', 80, 50); },
+      late: function (id) { return jar(id, 2, .4, 69); },
+      tile: function (id) { return jar(id, 2, .95, 71, true); }
     },
     GL: {
       // colonised, the bag still closed: antlers rising inside it
