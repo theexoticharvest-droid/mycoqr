@@ -2089,12 +2089,12 @@
     var note = { bag: 'filter patch bag, ' + inr(R.bag) + ' each', pellets: 'at the price paid per kg for the sack used', supp: 'wheat bran or soy hull, at the price paid for the sack used',
                  gypsum: inr(R.gypsum) + ' a bag, none where the recipe says no gypsum', spawn: 'grams per bag x ' + inr(R.spawnOwn) + '/kg made here or ' + inr(R.spawnBought) + '/kg bought',
                  autoclave: 'a run shared by the bags in it', power: 'the month\'s bill over the bags made in a month' };
-    var h = head + '<div class="pad"><div class="stats" style="margin-top:0"><div><b>' + inr(per) + '</b><span>Per bag</span></div>' +
+    var h = head + '<div class="pad"><div class="stats four" style="margin-top:0"><div><b>' + inr(per) + '</b><span>Per bag</span></div>' +
       '<div><b>' + (T.kg ? inr(T.total / T.kg) : '-') + '</b><span>Per kg harvested</span></div>' +
       '<div><b>' + inr(T.lostCost) + '</b><span>Lost bags</span></div><div><b>' + inr(T.total) + '</b><span>All bags</span></div></div></div>' +
       '<div class="subh">Per bag, part by part<span>average</span></div><div class="rows">' + COST_PARTS.filter(function (k) { return T.parts[k[0]]; }).map(function (k) {
         var v = T.parts[k[0]] / T.bags;
-        return mrow(esc(k[1]), esc(inr(v) + ' - ' + Math.round(100 * v / per) + '%'), barHtml([[v, 'gr', k[1] + ': ' + inr(v)]], top, k[1] + ': ' + inr(v)), esc(note[k[0]]));
+        return mrow(esc(k[1]), '<span>' + esc(inr(v)) + '</span><span class="pc">' + Math.round(100 * v / per) + '%</span>', barHtml([[v, 'gr', k[1] + ': ' + inr(v)]], top, k[1] + ': ' + inr(v)), esc(note[k[0]]));
       }).join('') + '</div>';
     var sps = Object.keys(bySp).sort();
     if (sps.length > 1) h += '<div class="subh">By species</div><div class="rows">' + sps.map(function (s) {
@@ -2874,7 +2874,7 @@
       (s.root ? '<span class="meta">' + esc(s.root) + '</span>' + ic('right', 'chev') : '') + '</div>' +
       '<div class="pad muted">' + esc([s.inoc ? 'Started ' + fmtDate(s.inoc) : '', made.join(', '), gens.length ? 'generations ' + gens.join(', ') : ''].filter(Boolean).join(' - ')) + '</div>';
     if (s.subs) {
-      h += '<div class="pad"><div class="stats" style="margin-top:0"><div><b>' + esc(kg(T.grams)) + '</b><span>Harvested</span></div>' +
+      h += '<div class="pad"><div class="stats four" style="margin-top:0"><div><b>' + esc(kg(T.grams)) + '</b><span>Harvested</span></div>' +
         '<div><b>' + (T.harvested ? esc(grams1(T.grams / T.harvested)) : '-') + '</b><span>Per bag</span></div>' +
         '<div><b>' + esc(pct(be)) + '</b><span>BE</span></div><div><b>' + esc(pct(T.bags ? 100 * T.contamN / T.bags : null)) + '</b><span>Contam.</span></div></div></div>';
       var gk = Object.keys(s.byGen).sort();
