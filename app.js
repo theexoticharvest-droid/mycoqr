@@ -445,7 +445,7 @@
     events.forEach(function (e) { mine[e.id] = 1; if (e.ref) mine[e.ref] = 1; });
     function ro(x) {
       return x && !mine[x.id] ? { id: x.id, ts: x.ts, grams: x.grams, flush: x.flush, grade: x.grade || '', reason: x.reason, note: x.note, level: x.level || '',
-                                   device: x.device || '', ro: true } : null;
+                                   block: Number(x.block) || 0, device: x.device || '', ro: true } : null;
     }
     var rh = (r.harvests || []).map(ro).filter(Boolean);
     return {
@@ -510,6 +510,40 @@
     return { bags: out, parents: Object.keys(parents).map(function (u) { return parents[u]; }) };
   }
   function bagTotal(bag) { return bagState(bag).harvests.reduce(function (s, e) { return s + e.grams; }, 0); }
+  // Owner 2026-12-16: "While discarding, we will log weight, only for Bags which are sent to fruiting. If they are discarded before going to
+  // grow room, we wont log weights." The block weighed at the end shows how much it dried out (water through the filter patch, substrate
+  // burnt to CO2): start = label weight + the spawn grams in its Spawn Source ("..., 150g"); lost = start - harvests - block.
+  function sentToFruiting(st) { return !!(st && (st.fruiting || st.harvests.length)); }
+  function spawnGramsOf(spawn) { var m = /(\d{2,4})\s*g\b/i.exec(String(spawn || '')); return m ? +m[1] : 0; }
+  function blockLoss(bag, st) {
+    var blk = st && st.discard ? Number(st.discard.block) || 0 : 0;
+    if (!(blk > 0)) return null;
+    var id = batchOf(bag), b = batches[id] || {}, o = overviewBatch(id) || {};
+    var sub = labelWeight(id, b.species || o.species), sp = spawnGramsOf(b.spawn || o.spawn), got = bagTotal(bag);
+    if (!(sub > 0)) return { block: blk, lost: null };
+    var lost = sub + sp - got - blk;
+    return { block: blk, sub: sub, spawn: sp, got: got, lost: lost, pct: 100 * lost / (sub + sp) };
+  }
+  // "1500 g substrate + 150 g spawn - 250 g harvested = 1400 g if nothing was lost"
+  function blockSums(L) {
+    return grams1(L.sub) + ' substrate' + (L.spawn ? ' + ' + grams1(L.spawn) + ' spawn' : ' (no spawn grams in its Spawn Source)') +
+           (L.got ? ' - ' + grams1(L.got) + ' harvested' : '') + ' = ' + grams1(L.sub + L.spawn - L.got) + ' if nothing was lost';
+  }
+  // the optional block weight typed at a discard: grams, 0 when left empty, false (with a toast) when it is not a weight
+  function readBlock(sel) {
+    var f = $(sel); if (!f) return 0;
+    var t = String(f.value).trim(); if (!t) return 0;
+    var v = parseFloat(t);
+    if (!(v > 0 && v <= 20000)) { toast('Type the block weight in grams, or leave it empty'); f.focus(); return false; }
+    return Math.round(v * 10) / 10;
+  }
+  // batch page: the blocks weighed when their bags were finished or discarded
+  function blockCell(list) {
+    var n = list.length, avg = list.reduce(function (s, x) { return s + x.block; }, 0) / n, wl = list.filter(function (x) { return x.lost != null; });
+    var p = wl.length ? wl.reduce(function (s, x) { return s + x.pct; }, 0) / wl.length : null;
+    return ['Blocks at the end', esc(grams1(avg)) + (n > 1 ? ' on average' : ''),
+            plural(n, 'bag') + ' weighed' + (p != null ? ', ' + Math.round(p) + '% lost since inoculation' + (wl.length > 1 ? ' on average' : '') : ''), true];
+  }
   // keep this phone's flushes numbered after the tracker's: 1, 2, 3...
   function renumberBag(bag) {
     var base = bagState(bag).remoteHarvests;
@@ -642,11 +676,14 @@
                                                     b.inoc ? 'day ' + dayGap(b.inoc, pin.ts) + ', before fruiting' : ''] : null,
           ['Inoculated', esc(fmtDate(b.inoc)), age != null ? 'day ' + age : ''],
           ['Spawn', b.spawn ? linkIds(b.spawn) : '-']]) + '</div>';
-    if (kept) h += keptCard(kept);
+    if (kept) h += keptCard(kept, sentToFruiting(st));
 
     if (discard) {
+      var bl = blockLoss(bag, st);
       h += '<div class="card"><h2>' + (fin ? 'Finished ' : 'Discarded ') + esc(fmtDate(discard.ts)) + '</h2><div>' + esc(discard.reason) +
            (discard.note ? ' - ' + esc(discard.note) : '') + '</div>' +
+           (bl ? dl([['Block at the end', esc(grams1(bl.block)), bl.lost == null ? 'no label weight to compare it with' :
+                      (bl.lost >= 0 ? grams1(bl.lost) + ' (' + Math.round(bl.pct) + '%) lost since inoculation. ' : grams1(-bl.lost) + ' heavier than expected - check the label weight. ') + blockSums(bl), true]]) : '') +
            (discard.ro ? '<div class="hint" style="margin-top:6px">Logged in the tracker - change it in the sheet.</div>' :
                          '<button class="btn line small" data-act="void" data-id="' + esc(discard.id) + '">Undo discard</button>') + '</div>';
     } else if (!over) {
@@ -657,6 +694,8 @@
       var keepOn = on('keep') && !kept;   // a bag kept already has its own buttons above
       var discardForm = '<div class="chips danger" id="reasons">' + REASONS.map(function (r) { return '<button data-reason="' + esc(r) + '">' + esc(r) + '</button>'; }).join('') + '</div>' +
         (keepOn ? '<div class="hint">For contamination: how bad is it?</div>' + chips('level', LEVELS) : '') +
+        (sentToFruiting(st) ? '<input type="number" id="blockG" inputmode="decimal" min="0" step="1" placeholder="Block weight in grams (optional)" aria-label="Block weight in grams">' +
+                              '<div class="hint">Weigh the block before it goes: it shows how much it dried out.</div>' : '') +
         '<input type="text" id="note" placeholder="Note (optional)">' +
         (keepOn ? '<div class="btnrow"><button class="btn ghost" data-act="saveKeep" disabled>' + ic('alert') + 'Keep and watch</button>' +
                   '<button class="btn red" data-act="saveDiscard" disabled>' + ic('bin') + 'Discard</button></div>' +
@@ -692,12 +731,13 @@
     show('bag');
   }
   // trial feature keep: the bag was found contaminated and kept - what, how bad, since when, and the next look; one tap logs a look or bins it
-  function keptCard(k) {
+  function keptCard(k, weigh) {
     var d = Math.round((k.due - midnight(Date.now())) / DAY), last = k.looks.length ? k.looks[k.looks.length - 1] : null;
     return '<div class="card warnbox"><div class="card-h"><h2>' + ic('alert') + 'Contaminated, kept</h2>' +
       pill(d <= 0 ? 'Look today' : 'Next look ' + shortDate(k.due), d <= 0 ? 'amber' : '') + '</div>' +
       '<div class="muted">' + esc(cap(shortReason(k.c.reason)) + (k.c.level ? ', ' + k.c.level.toLowerCase() : '') + ' - found ' + fmtDate(k.c.ts) +
         (last ? '; looked at ' + plural(k.looks.length, 'time') + ' since, last ' + shortDate(last.ts) : '') + (k.c.note ? '. ' + k.c.note : '') + '.') + '</div>' +
+      (weigh ? '<input type="number" id="keptBlockG" inputmode="decimal" min="0" step="1" placeholder="Block weight in grams, if it goes (optional)" aria-label="Block weight in grams">' : '') +
       '<div class="btnrow"><button class="btn small" data-act="keepHold">' + ic('check') + 'Still holding</button>' +
       '<button class="btn small red" data-act="keepBin">' + ic('bin') + 'Spreading - discard</button></div>' +
       '<button class="btn line small" data-act="keepClear">It was not contamination</button></div>';
@@ -743,7 +783,8 @@
            e.type === 'check' ? (e.reason === 'Clean' ? 'Checked: looks clean' : e.reason === 'Holding' ? 'Checked: contamination holding' :
                                  e.reason === 'Clear' ? 'Checked: not contamination' : 'Checked') :
            e.type === 'mix' ? 'Mix pH ' + e.ph : e.type === 'progress' ? pre + e.reason :
-           e.type === 'used' ? pre + usedText(e) : pre + (e.reason === 'Used up' || /^Finished/.test(e.reason || '') ? e.reason : 'Discarded - ' + e.reason);
+           e.type === 'used' ? pre + usedText(e) : pre + (e.reason === 'Used up' || /^Finished/.test(e.reason || '') ? e.reason : 'Discarded - ' + e.reason) +
+             (e.block > 0 ? ', block ' + grams(e.block) : '');
   }
   // ---------- the move to the new address (2026-12) ----------
   // Owner 2026-12-07: the GitHub repo goes private, so the app moves from GitHub Pages to Cloudflare Pages (free). Each address
@@ -798,7 +839,7 @@
       if (!x || !x.id || seen[x.id]) return;
       seen[x.id] = 1;
       out.push({ id: x.id, ts: x.ts, bag: bag, batch: batch || batchOf(bag), type: type || x.type, grams: x.grams, flush: x.flush, grade: x.grade || '',
-                 reason: x.reason, note: x.note, level: x.level || '', ph: x.ph, child: x.child, ml: x.ml, device: x.device || '', ro: true });
+                 reason: x.reason, note: x.note, level: x.level || '', ph: x.ph, child: x.child, ml: x.ml, block: Number(x.block) || 0, device: x.device || '', ro: true });
     }
     Object.keys(remote).forEach(function (id) {
       var bags = remote[id] || {};
@@ -1362,9 +1403,11 @@
     if (on('pinning') && pinTodo) h += actFold('sprout', 'teal', 'Pins seen on all fruiting bags', plural(pinTodo, 'bag') + ' with no pins logged yet, logged today',
       '<button class="btn" data-act="batchPin">' + ic('sprout') + 'Pins seen - ' + plural(pinTodo, 'bag') + '</button>' +
       '<div class="hint" style="margin-top:8px">For a batch that pins together. Bags that pin later: scan them one by one. Undo shows here afterwards.</div>');
+    var weighable = acts && open && on('bulkScan') ? bagsOf(id).filter(function (bag) { var st = bagState(bag); return !st.discard && sentToFruiting(st); }).length : 0;
     if (acts && open) h += actFold('bin', 'red', 'Finish or discard the rest', plural(open, 'bag') + ' not finished or discarded yet',
       chips('bdisc', REASONS, 'danger') + '<input type="text" id="batchNote" placeholder="Note (optional)">' +
-      '<button class="btn red" data-act="batchDiscard" data-need="bdisc" disabled>' + ic('bin') + 'Save for ' + plural(open, 'bag') + '</button>');
+      '<button class="btn red" data-act="batchDiscard" data-need="bdisc" disabled>' + ic('bin') + 'Save for ' + plural(open, 'bag') + '</button>' +
+      (weighable ? '<div class="hint" style="margin-top:8px">To log each block\'s weight, scan the bags in Scan > Many in a row > Discard instead.</div>' : ''));
     if (on('mixPh')) h += mixFold(id);
     if (undo) h += row({ button: true, attr: 'data-act="bulkUndo" data-id="' + esc(undo.id) + '" data-ub="' + esc(id) + '"', icon: 'refresh',
       title: 'Undo: ' + undo.what, sub: esc(plural(undo.n, 'bag') + ', ' + agoText(undo.at)) });
@@ -1428,7 +1471,7 @@
       if (!(stageCat.fresh && stageCat.id === id)) stageCat = { id: '', cat: '' };   // opened afresh: every bag, unless its bar was tapped
     }
     stageCat.fresh = false; currentSubBatch = id;
-    var s = batchSum(id), rows = '', age = daysSince(b.inoc), exp = fruitDate(b), open = 0;
+    var s = batchSum(id), rows = '', age = daysSince(b.inoc), exp = fruitDate(b), open = 0, weighed = [];
     var w = on('beBag') ? labelWeight(id, b.species) : 0, share = dryShare();   // BE per bag (trial feature)
     var risk = on('atRisk') ? riskList().bags : {}, pinTodo = 0, mix = on('mixPh') ? batchMix(id) : null, cond = on('rooms') ? conditionsText(id) : '';
     bagsOf(id).forEach(function (bag) {
@@ -1436,6 +1479,8 @@
       if (f) parts.push(kg(tot) + ' from ' + f + ' flush' + (f === 1 ? '' : 'es') + (w ? ', BE ' + pct(100 * tot / (w * share)) : ''));
       if (c === 'lost') parts.push(st.discard.reason);
       else if (c === 'done') parts.push('finished ' + shortDate(st.discard.ts));
+      var blb = st.discard ? blockLoss(bag, st) : null;
+      if (blb) { parts.push('block ' + grams1(blb.block) + (blb.lost != null ? ', ' + Math.round(blb.pct) + '% lost' : '')); weighed.push(blb); }
       else if (st.fruiting && !f) parts.push('fruiting since ' + shortDate(st.fruiting.ts));
       else if (!f) { var sdb = stockDates(b, st);   // waiting as stock: since when, and the day it must go to fruiting
         parts.push(st.fridge ? 'in the fridge since ' + shortDate(st.fridge.ts) + (sdb ? ', fruit by ' + shortDate(sdb.must) : '') :
@@ -1457,6 +1502,7 @@
       dl([['Inoculated', esc(fmtDate(b.inoc)), age != null ? 'day ' + age : ''], ['Expected fruiting', exp ? esc(fmtDate(exp)) : '-', exp ? relDays(exp) : ''],
           on('mixPh') ? ['Mix pH', mix ? esc(String(mix.ph)) : '-', mix ? 'logged ' + fmtDate(mix.ts) : 'not logged'] : null,
           cond ? ['Rooms', esc(cond), 'daily averages while the bags were there', true] : null,
+          weighed.length ? blockCell(weighed) : null,
           lotsCell(id), costCell(id),
           ['Spawn', b.spawn ? linkIds(b.spawn) : '-', '', true]]) + '</div>' +
       batchActs(id, s, open, pinTodo) + strayCard(id, 'bag') +
@@ -3849,8 +3895,9 @@
     }
     if (act === 'keepBin') {
       var kst = keptOf(bagState(currentBag)); if (!kst) return;
-      if (!confirm('Discard ' + currentBag + ' as "' + kst.c.reason + '"?')) return;
-      addEvent({ bag: currentBag, type: 'discard', reason: kst.c.reason, note: 'Kept ' + plural(Math.max(0, daysAgo(kst.c.ts)), 'day') + ', then it spread' });
+      var kb = readBlock('#keptBlockG'); if (kb === false) return;
+      if (!confirm('Discard ' + currentBag + ' as "' + kst.c.reason + '"' + (kb ? ', block ' + grams(kb) : '') + '?')) return;
+      addEvent({ bag: currentBag, type: 'discard', reason: kst.c.reason, note: 'Kept ' + plural(Math.max(0, daysAgo(kst.c.ts)), 'day') + ', then it spread', block: kb || undefined });
       toast(currentBag + ' discarded');
       return afterBagAction();
     }
@@ -4049,8 +4096,9 @@
     }
     if (act === 'saveDiscard') {
       var r = $('#reasons button.on'); if (!r) return;
-      if (!confirm('Discard ' + currentBag + ' as "' + r.dataset.reason + '"?')) return;
-      addEvent({ bag: currentBag, type: 'discard', reason: r.dataset.reason, note: $('#note').value.trim() });
+      var bw = readBlock('#blockG'); if (bw === false) return;
+      if (!confirm('Discard ' + currentBag + ' as "' + r.dataset.reason + '"' + (bw ? ', block ' + grams(bw) : '') + '?')) return;
+      addEvent({ bag: currentBag, type: 'discard', reason: r.dataset.reason, note: $('#note').value.trim(), block: bw || undefined });
       toast(currentBag + ' discarded');
       return afterBagAction();
     }
@@ -4094,13 +4142,13 @@
   });
   // Bulk scanner: the weight typed next to each bag, and the note, are kept as they are typed
   document.addEventListener('input', function (e) {
-    var bag = e.target.dataset ? e.target.dataset.gbag : '';
+    var ds = e.target.dataset || {}, bag = ds.gbag || ds.wbag || '';
     if (e.target.id === 'bkNote') scanNote = e.target.value;
     if (!bag) return;
-    scanList.items.forEach(function (it) { if (it.bag === bag) it.g = e.target.value; });
+    scanList.items.forEach(function (it) { if (it.bag === bag) it[ds.gbag ? 'g' : 'w'] = e.target.value; });
     saveScanList(); scanSaveState();
   });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.gbag) e.target.blur(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.dataset && (e.target.dataset.gbag || e.target.dataset.wbag)) e.target.blur(); });
   // Settings > Costs and lots: the passcode is kept on this phone only; Check reads the costs with it
   $('#costKey').addEventListener('input', function () { cfg.costKey = this.value.trim(); save('mq_cfg', cfg); costsErr = ''; renderCostsSetting(); });
   $('#costCheck').addEventListener('click', function () {
@@ -4125,11 +4173,13 @@
     var b = batches[e.batch] || {}, d = new Date(e.ts);
     return [e.id, e.ts, localIso(d), e.batch, e.bag, e.bag ? bagNo(e.bag) : '', e.type, e.flush || '', e.type === 'harvest' || e.type === 'used' ? (e.grams || '') : '',
             e.reason || '', e.note || '', b.species || '', b.inoc || '', b.spawn || '', b.bags || '', e.device || cfg.device || '',
-            kindOf(e.batch) || 'substrate', e.child || '', e.ml || '', e.grade || '', e.level || '', e.ph != null ? e.ph : ''];
+            kindOf(e.batch) || 'substrate', e.child || '', e.ml || '', e.grade || '', e.level || '', e.ph != null ? e.ph : '',
+            e.type === 'discard' && e.block > 0 ? e.block : ''];
   }
-  // the tracker matches these by name (Code.gs), so new ones go at the end: grade (harvest), level (how bad a kept contamination is), ph (mix)
+  // the tracker matches these by name (Code.gs), so new ones go at the end: grade (harvest), level (how bad a kept contamination is), ph (mix),
+  // block_g (a block's weight when it is finished or discarded - not in grams, so it is never counted as harvest)
   var COLS = ['entry_id','timestamp','date','batch','bag','bag_no','type','flush','grams','reason','note','species','inoculation','spawn','bags_in_batch','device','kind','child','ml',
-              'grade','level','ph'];
+              'grade','level','ph','block_g'];
 
   $('#exportCsv').addEventListener('click', function () {
     var rows = events.filter(function (e) { return !e.voided && e.type !== 'void'; });
@@ -4246,19 +4296,23 @@
     if (!manyMode()) { box.innerHTML = ''; return; }
     var L = scanList, K = L.kind ? KINDS[L.kind] : null, unit = K ? K.unit : 'bag', acts = scanActs(), n = L.items.length;
     if (!acts.some(function (a) { return a[0] === scanAct; })) scanAct = '';
-    var typing = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.gbag : '';
+    var weighList = scanAct === 'discard' && !L.kind, ae = document.activeElement;   // substrate bags: a block weight next to each one sent to fruiting
+    var typing = ae && ae.dataset ? (ae.dataset.gbag ? '[data-gbag="' + ae.dataset.gbag + '"]' : ae.dataset.wbag ? '[data-wbag="' + ae.dataset.wbag + '"]' : '') : '';
     var h = '<div class="card list bulk"><div class="card-h"><h2>' + esc(K ? K.short + ' ' + unit + 's' : 'Substrate bags') + '</h2><span class="meta">' + plural(n, unit) + ' on the list</span></div>' +
       '<div class="pad"><div class="seg" role="group" aria-label="What happened">' + acts.map(function (a) { return segBtn('data-act="scanAct" data-v="' + a[0] + '"', scanAct === a[0], a[1]); }).join('') + '</div>';
     if (scanAct === 'discard') h += chips('bkWhy', K ? K.discard : REASONS, 'danger');
     if (scanAct === 'stage') h += chips('bkStage', K.stages);
     if (scanAct === 'discard' || scanAct === 'stage') h += '<input type="text" id="bkNote" placeholder="Note (optional)">';
+    if (weighList && L.items.some(function (it) { return sentToFruiting(bagState(it.bag)); }))
+      h += '<div class="hint" style="margin-top:8px">Bags sent to fruiting: weigh each block and type its weight next to it (optional).</div>';
     if (scanAct === 'harvest') h += (on('grade') ? '<div class="gradeline"><span>Grade for these bags</span>' + chips('bkGrade', GRADES) + '</div>' : '') +
       '<div class="hint" style="margin-top:8px">Type each bag\'s weight next to it. Bags with no weight stay on the list.</div>';
     if (scanAct === 'check') h += '<div class="hint" style="margin-top:8px">For bags at risk or kept: each one scanned is logged as looked at and clean.</div>';
     if (!scanAct) h += '<div class="hint" style="margin-top:8px">Pick what happened' + (n ? '' : ', then scan the labels one after another') + '.</div>';
     h += '</div>';
     h += n ? '<div class="rows">' + L.items.map(function (it) {
-      var end = (scanAct === 'harvest' ? '<input class="bkg" type="number" inputmode="decimal" min="0" step="0.1" placeholder="grams" data-gbag="' + esc(it.bag) + '" value="' + esc(it.g || '') + '" aria-label="Grams for ' + esc(it.bag) + '">' : '') +
+      var end = (scanAct === 'harvest' ? '<input class="bkg" type="number" inputmode="decimal" min="0" step="0.1" placeholder="grams" data-gbag="' + esc(it.bag) + '" value="' + esc(it.g || '') + '" aria-label="Grams for ' + esc(it.bag) + '">' :
+                 weighList && sentToFruiting(bagState(it.bag)) ? '<input class="bkg" type="number" inputmode="decimal" min="0" step="1" placeholder="block g" data-wbag="' + esc(it.bag) + '" value="' + esc(it.w || '') + '" aria-label="Block weight for ' + esc(it.bag) + '">' : '') +
                 '<button class="x" data-act="scanDel" data-id="' + esc(it.bag) + '" aria-label="Take ' + esc(it.bag) + ' off the list">' + ic('x') + '</button>';
       return row({ title: it.bag, sub: esc(scanItemSub(it.bag)), end: end });
     }).join('') + '</div>' : '<div class="empty"><b>Nothing scanned yet</b>Hold each label in the frame: it goes on this list.</div>';
@@ -4271,7 +4325,7 @@
       if (scanPick[g]) [].forEach.call(box.querySelectorAll('[data-pick="' + g + '"]'), function (b) { b.classList.toggle('on', b.dataset.v === scanPick[g]); });
     });
     var nt = $('#bkNote'); if (nt) nt.value = scanNote;
-    if (typing) { var ti = box.querySelector('[data-gbag="' + typing + '"]'); if (ti) ti.focus(); }
+    if (typing) { var ti = box.querySelector(typing); if (ti) ti.focus(); }
     scanSaveState();
   }
   function scanAdd(text) {
@@ -4290,7 +4344,7 @@
       if (navigator.vibrate) navigator.vibrate(40);
       toast(c.bag + ' - ' + plural(L.items.length, k ? KINDS[k].unit : 'bag') + ' on the list');
       renderScanList();
-      var gi = scanAct === 'harvest' ? $('#bulkBox [data-gbag="' + c.bag + '"]') : null;
+      var gi = scanAct === 'harvest' ? $('#bulkBox [data-gbag="' + c.bag + '"]') : scanAct === 'discard' ? $('#bulkBox [data-wbag="' + c.bag + '"]') : null;
       if (gi) gi.focus();
       // what other phones logged on it since this phone last asked the tracker
       if (navigator.onLine && batches[c.batch] && batches[c.batch].status === 'ok' && Date.now() - (lookedAt[c.batch] || 0) > 5 * 60000) {
@@ -4299,7 +4353,7 @@
     });
   }
   function scanSave() {
-    var L = scanList, unit = L.kind ? KINDS[L.kind].unit : 'bag', tag = uid(), done = 0, skipped = 0, keep = [], last = null;
+    var L = scanList, unit = L.kind ? KINDS[L.kind].unit : 'bag', tag = uid(), done = 0, skipped = 0, keep = [], last = null, badW = 0;
     var why = scanAct === 'discard' ? picked('bkWhy') : '', stg = scanAct === 'stage' ? picked('bkStage') : '', note = scanNote.trim();
     if (!scanAct || scanAct === 'discard' && !why || scanAct === 'stage' && !stg) return;
     if (scanAct === 'discard' && !confirm((why === 'Used up' || /^Finished/.test(why) ? 'Finish ' : 'Discard ') + plural(L.items.length, unit) + ' as "' + why + '"?')) return;
@@ -4320,14 +4374,20 @@
         if (st.pinning || st.harvests.length) { skipped++; return; }
         e = { bag: bag, type: 'pinning' };
       } else if (scanAct === 'check') e = { bag: bag, type: 'check', reason: 'Clean' }; else if (scanAct === 'stage') e = { bag: bag, type: 'progress', reason: stg, note: note };
-      else e = { bag: bag, type: 'discard', reason: why, note: note };
+      else {
+        var wt = String(it.w || '').trim(), wv = parseFloat(wt), weigh = !!wt && sentToFruiting(st);
+        if (weigh && !(wv > 0 && wv <= 20000)) { keep.push(it); badW++; return; }   // a block weight that is not one: stays on the list
+        e = { bag: bag, type: 'discard', reason: why, note: note };
+        if (weigh) e.block = Math.round(wv * 10) / 10;
+      }
       e.bulk = tag; addEvent(e, true); last = e; done++;
     });
     persist(); sync();
     L.items = keep; if (!keep.length) L.kind = ''; saveScanList();
     if (done) { scanLast = { id: tag, n: done, at: Date.now(), what: bulkWhat(last) }; scanPick = {}; scanNote = ''; }
-    toast(done ? 'Saved for ' + plural(done, unit) + (skipped ? ', ' + skipped + ' done already' : '') + (keep.length ? ', ' + keep.length + ' without a weight left on the list' : '') :
-          skipped ? 'Nothing saved: already done' : 'Type the weights first');
+    toast(done ? 'Saved for ' + plural(done, unit) + (skipped ? ', ' + skipped + ' done already' : '') +
+                 (badW ? ', ' + badW + ' with a block weight to check left on the list' : keep.length ? ', ' + keep.length + ' without a weight left on the list' : '') :
+          badW ? 'Check the block weights: ' + badW + ' left on the list' : skipped ? 'Nothing saved: already done' : 'Type the weights first');
     renderScanList();
   }
 

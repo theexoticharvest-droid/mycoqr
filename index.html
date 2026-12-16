@@ -13,7 +13,7 @@
 <!-- light / dark before the first paint (Settings > Appearance; Auto follows the phone) -->
 <script>try { var t = JSON.parse(localStorage.getItem('mq_cfg') || '{}').theme || 'auto';
   document.documentElement.setAttribute('data-theme', t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'); } catch (e) {}</script>
-<link rel="stylesheet" href="app.css?v=26">
+<link rel="stylesheet" href="app.css?v=27">
 </head>
 <body class="app">
 
@@ -182,7 +182,7 @@
       <div class="muted" id="syncLine" style="margin-top:8px;font-weight:600"></div>
       <button class="btn line small" id="syncNow">Sync now</button>
     </div>
-    <div class="hint" style="text-align:center">MycoQR v26</div>
+    <div class="hint" style="text-align:center">MycoQR v27</div>
   </section>
 
   <!-- Settings -->
@@ -249,8 +249,8 @@
 
 <script src="vendor/jsQR.js"></script>
 <script src="defaults.js"></script>
-<script src="labelkit.js?v=26"></script>
-<script src="guide.js?v=26"></script>
-<script src="app.js?v=26"></script>
+<script src="labelkit.js?v=27"></script>
+<script src="guide.js?v=27"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>

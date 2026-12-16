@@ -197,7 +197,7 @@ function readEntries(id, mix) {
   if (!es || es.getLastRow() < 2) return all;
   var rows = es.getRange(1, 1, es.getLastRow(), es.getLastColumn()).getValues();
   var h = rows[0].map(String), c = {};
-  ['entry_id', 'timestamp', 'batch', 'bag', 'type', 'flush', 'grams', 'reason', 'note', 'child', 'ml', 'device', 'grade', 'level', 'ph']
+  ['entry_id', 'timestamp', 'batch', 'bag', 'type', 'flush', 'grams', 'reason', 'note', 'child', 'ml', 'device', 'grade', 'level', 'ph', 'block_g']
     .forEach(function (k) { c[k] = h.indexOf(k); });
   function get(x, k) { return c[k] >= 0 ? x[c[k]] : ''; }
   for (var i = 1; i < rows.length; i++) {
@@ -221,7 +221,8 @@ function readEntries(id, mix) {
     else if (type === 'fruiting') b.fruiting = { id: eid, ts: ts, device: device };
     else if (type === 'fridge') { if (!b.fridge || ts > b.fridge.ts) b.fridge = { id: eid, ts: ts, device: device }; }   // waiting as stock in the fridge (2026-12-13)
     else if (type === 'pinning') b.pinning = { id: eid, ts: ts, device: device };
-    else if (type === 'discard') b.discard = { id: eid, reason: String(x[c.reason]), note: String(x[c.note]), ts: ts, device: device };
+    else if (type === 'discard') b.discard = { id: eid, reason: String(x[c.reason]), note: String(x[c.note]), ts: ts, device: device,
+                                              block: Number(get(x, 'block_g')) || 0 };   // the block's weight when it went, bags sent to fruiting only (2026-12-16)
     else if (type === 'contam') { if (!b.contam || ts > b.contam.ts) b.contam = { id: eid, ts: ts, reason: String(get(x, 'reason')), level: String(get(x, 'level')), note: String(get(x, 'note')), device: device }; }
     else if (type === 'check') b.checks.push({ id: eid, ts: ts, reason: String(get(x, 'reason')), note: String(get(x, 'note')), device: device });
   }
